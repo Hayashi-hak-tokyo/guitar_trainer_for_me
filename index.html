@@ -36,6 +36,8 @@
     
     /* 再生時のノートハイライト */
     .abcjs-highlight { fill: #d97706 !important; stroke: #d97706 !important; }
+    #score-wrapper .bar-sel { fill: #2563eb; stroke: #2563eb; }
+    #score-wrapper .bar-cur { fill: #b45309; stroke: #b45309; }
     .abcjs-tempo { display: none !important; }
 
     /* コード名・度数注記 */
@@ -2848,7 +2850,7 @@
     };
 
     const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
-    const GuitarTab = ({ measures, perLine = 4, startMeasure = 0, curBeat = -1, hideFrets = false, showDegrees = true, showChordInfo = true }) => {
+    const GuitarTab = ({ measures, perLine = 4, startMeasure = 0, curBeat = -1, hideFrets = false, showDegrees = true, showChordInfo = true, selBar = null, onBarClick = null }) => {
       // 和音の説明：小節ごとに、同じグループ（続けて動かす和音など）をまとめて番号を振る
       const marks = {};
       const legends = measures.map((m, mIdx) => {
@@ -2906,8 +2908,12 @@
               rhythm.forEach(r => { if (isShort(r.dur)) { const g = Math.floor(r.beatPos + 1e-6); (groups[g] = groups[g] || []).push(r); } });
 
               return (
-                <g key={mIdx}>
-                  {isCur && <rect x={mStart + 1} y={TOP - 30} width={measureWidth - 2} height={H - TOP + 26} fill="#fef3c7" opacity="0.45" />}
+                <g key={mIdx} onClick={onBarClick ? () => onBarClick(gIdx) : undefined} style={onBarClick ? { cursor: "pointer" } : undefined}>
+                  <rect x={mStart} y={0} width={measureWidth} height={H} fill="transparent" />
+                  {gIdx === selBar && !isCur && <rect x={mStart + 1} y={TOP - 30} width={measureWidth - 2} height={H - TOP + 26} fill="#bfdbfe" opacity="0.55" rx="6" />}
+                  {isCur && <rect x={mStart + 1} y={TOP - 30} width={measureWidth - 2} height={H - TOP + 26} fill="#fcd34d" opacity="0.5" rx="6" />}
+                  {isCur && <rect x={mStart + 1} y={TOP - 30} width="5" height={H - TOP + 26} fill="#d97706" rx="2" />}
+                  {gIdx === selBar && <text x={mStart + measureWidth - 6} y={H - 2} textAnchor="end" fill="#2563eb" fontSize="10" fontWeight="800" fontFamily="sans-serif">▶ ここから再生</text>}
                   {m.hint && (
                     <text x={mStart + measureWidth - 6} y={TOP - 31} textAnchor="end" fill="#7c3aed" fontSize="10.5" fontWeight="700" fontFamily="sans-serif">{m.hint}</text>
                   )}
@@ -4171,6 +4177,8 @@
       const [hideFrets, setHideFrets] = useState(false);   // TABを隠して先に音だけ聴く
       const [showChordInfo, setShowChordInfo] = useState(true); // 和音の説明
       const [curBeat, setCurBeat] = useState(-1);          // 再生位置（曲頭からの拍数）
+      const [selBar, setSelBar] = useState(null);           // 押して選んだ小節（そこから再生する）
+      const selRef = useRef(null);
       const [allow16th, setAllow16th] = useState(false);
       const [bpm, setBpm] = useState(120);
       const [backingVol, setBackingVol] = useState(70);
@@ -4981,6 +4989,22 @@
 
       useEffect(() => { loopRef.current = loopOn; }, [loopOn]);
 
+      // 五線譜側も、再生中の小節（黄）・選んだ小節（青）の音符に色を付ける
+      const perLineNow = (systemsData[0] && systemsData[0].perLine) || 4;
+      const curBar = isPlaying && curBeat >= 0 ? Math.floor(curBeat / 4) : -1;
+      useEffect(() => {
+        document.querySelectorAll("#score-wrapper .bar-cur, #score-wrapper .bar-sel").forEach(n => n.classList.remove("bar-cur", "bar-sel"));
+        const mark = (bar, cls) => {
+          if (bar == null || bar < 0) return;
+          const sysI = Math.floor(bar / perLineNow), mI = bar % perLineNow;
+          document.querySelectorAll(`#abc-system-${sysI} .abcjs-m${mI}`).forEach(n => n.classList.add(cls));
+        };
+        mark(selBar, "bar-sel");
+        mark(curBar, "bar-cur");
+      }, [curBar, selBar, systemsData, showStaff]);
+      // 曲や生成し直しで、選んだ小節は解除
+      useEffect(() => { setSelBar(null); selRef.current = null; playerRef.current.pendingPct = null; }, [systemsData]);
+
       const clearHighlights = () => {
         document.querySelectorAll(".abcjs-highlight").forEach(n => n.classList.remove("abcjs-highlight"));
       };
@@ -5074,6 +5098,9 @@
             }
             setMixInfo(P.custom ? "独立ミキサー" : "標準ミキサー");
           }
+          if (P.pendingPct != null) {               // 再生前に小節が選ばれていたら、そこから
+            if (P.custom) P.cOffset = P.pendingPct * P.bassBuf.duration;
+          }
           if (P.custom) {
             const startAt = P.cOffset || 0;
             if (!P.started && startAt > 0 && P.timing.setProgress) P.timing.setProgress(startAt / P.bassBuf.duration);
@@ -5083,9 +5110,11 @@
           } else if (!P.started) {
             P.bass.start(); P.piano.start(); P.timing.start();
             P.started = true;
+            if (P.pendingPct != null) { P.bass.seek(P.pendingPct); P.piano.seek(P.pendingPct); P.timing.setProgress(P.pendingPct); }
           } else {
             P.bass.resume(); P.piano.resume(); P.timing.start();
           }
+          P.pendingPct = null;
           setIsPlaying(true);
         } catch (e) {
           console.error("再生の開始に失敗:", e);
@@ -5122,6 +5151,7 @@
       };
 
       const restartPlayback = () => {
+        setSelBar(null); selRef.current = null; playerRef.current.pendingPct = null;
         seekPlayback(0);
         clearHighlights();
         if (!isPlaying) startPlayback();
@@ -5136,7 +5166,19 @@
         setIsPlaying(false);
         setPlayProgress(0);
         setCurBeat(-1);
-        if (loopRef.current) startPlayback();
+        if (loopRef.current) {
+          if (selRef.current != null && effMeasures > 0) P.pendingPct = selRef.current / effMeasures;   // ループは選んだ小節から
+          startPlayback();
+        }
+      };
+
+      // 小節を押す：その小節を選び、そこから再生する（再生中ならすぐそこへ移動）
+      const onBarClick = (g) => {
+        const P = playerRef.current;
+        setSelBar(g); selRef.current = g;
+        const pct = effMeasures > 0 ? g / effMeasures : 0;
+        if (P.primed && P.started) { seekPlayback(pct); setCurBeat(g * 4); }
+        else P.pendingPct = pct;
       };
 
       // 曲・フレーズ・テンポが変わるたびに、再生用のベース／ピアノ2系統のシンセを作り直す（音量変更では作り直さない）
@@ -5543,7 +5585,8 @@
               <div key={idx} id={`system-${idx}`} className="mb-2 last:mb-0">
                 <div id={`abc-system-${idx}`} className="w-full" style={{ display: showStaff ? "block" : "none" }}></div>
                 <GuitarTab measures={sys.tabMeasures} perLine={sys.perLine || 4} startMeasure={idx * (sys.perLine || 4)}
-                  curBeat={isPlaying ? curBeat : -1} hideFrets={hideFrets} showDegrees={showDegrees} showChordInfo={showChordInfo} />
+                  curBeat={isPlaying ? curBeat : -1} hideFrets={hideFrets} showDegrees={showDegrees} showChordInfo={showChordInfo}
+                  selBar={selBar} onBarClick={onBarClick} />
               </div>
             ))}
             <div id="audio-hidden-paper" style={{ position: 'absolute', top: '-9999px', visibility: 'hidden' }}></div>
