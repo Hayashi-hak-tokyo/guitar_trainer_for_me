@@ -1673,8 +1673,13 @@
         chords: STELLA_HALL_CHORDS
       },
       {
-        title: "Green Dolphin Street のコード進行（Lage版）", key: "Eb", measures: 32,
-        chords: GREEN_DOLPHIN_CHORDS.slice(2, 34)
+        title: "On Green Dolphin Street", key: "Eb", measures: 32,
+        chords: [
+          "Ebmaj7", "Ebmaj7", "Ebm7", "Ebm7", "F7/Eb", "Emaj7/Eb", "Ebmaj7", "C7",
+          "Fm7", "Bb7alt", "Ebmaj7", "Ebmaj7", "Abm7", "Db7alt", "Gbmaj7", "Fm7 Bb7",
+          "Ebmaj7", "Ebmaj7", "Ebm7", "Ebm7", "F7/Eb", "Emaj7/Eb", "Ebmaj7", "C7",
+          "Fm7 Fm7/Eb", "Dm7b5 G7b9", "Cm7 Cm7/Bb", "Am7b5 D7b9", "Gm7 C7", "Fm7 Bb7", "Eb6", "Fm7 Bb7"
+        ]
       },
       {
         title: "Rhythm Changes in Bb", key: "Bb", measures: 32,
@@ -4206,6 +4211,16 @@
       const [isPlaying, setIsPlaying] = useState(false);
       const [playProgress, setPlayProgress] = useState(0);
       const [loopOn, setLoopOn] = useState(false);
+      // 再生ボタンが画面外に出たら、画面下に小さな再生・停止ボタンを出す（長い曲で上まで戻らなくてよい）
+      const ctrlRef = useRef(null);
+      const [ctrlOffscreen, setCtrlOffscreen] = useState(false);
+      useEffect(() => {
+        const el = ctrlRef.current;
+        if (!el || typeof IntersectionObserver === "undefined") return;
+        const io = new IntersectionObserver(([e]) => setCtrlOffscreen(!e.isIntersecting), { threshold: 0 });
+        io.observe(el);
+        return () => io.disconnect();
+      }, []);
       const [playerError, setPlayerError] = useState("");
       const [isPriming, setIsPriming] = useState(false); // 初回再生時の音声生成中
       const [mixInfo, setMixInfo] = useState(""); // 再生方式の表示（独立ミキサー / abcjs標準）
@@ -4536,7 +4551,8 @@
 
                   const jump = prevLastMidi !== null ? Math.abs(firstMidi - prevLastMidi) : 0;
                   const fretDiff = Math.abs(startFret - (prevLastFret !== null ? prevLastFret : (currentFretCenter + 2)));
-                  candidates.push({ cell: candCell, root1: r, jump, fretDiff, firstMidi });
+                  const meanMidi = r + offs.reduce((a, b) => a + b, 0) / offs.length;
+                  candidates.push({ cell: candCell, root1: r, jump, fretDiff, firstMidi, meanMidi, maxMidi });
                 }
               });
 
@@ -4544,12 +4560,16 @@
               let actualRoot1 = chord1.roots[Math.floor(Math.random() * chord1.roots.length)];
 
               if (candidates.length > 0) {
+                // 音域：低い弦ばかりで聞き取れないフレーズを避ける（平均が G3 付近より下、または一番高い音が A♭3 に届かないものは、他があれば使わない）
+                const regPenalty = (c) => Math.max(0, 57 - c.meanMidi) * 1.6 + Math.max(0, c.meanMidi - 71) * 1.2;
+                const regGood = candidates.filter(c => c.meanMidi >= 54 && c.maxMidi >= 56);
+                const regBase = regGood.length > 0 ? regGood : candidates;
                 if (prevLastMidi !== null) {
                   // 小節を跨ぐ際、同音(jump === 0)を避け、半音上下(1)またはスケール上の隣の音(2:全音)を最優先にする
-                  const stepCandidates = candidates.filter(c => c.jump >= 1 && c.jump <= 2);
-                  const nearCandidates = candidates.filter(c => c.jump >= 1 && c.jump <= 4);
-                  const withinOctave = candidates.filter(c => c.jump >= 1 && c.jump <= 12);
-                  const targetList = stepCandidates.length > 0 ? stepCandidates : (nearCandidates.length > 0 ? nearCandidates : (withinOctave.length > 0 ? withinOctave : candidates));
+                  const stepCandidates = regBase.filter(c => c.jump >= 1 && c.jump <= 2);
+                  const nearCandidates = regBase.filter(c => c.jump >= 1 && c.jump <= 4);
+                  const withinOctave = regBase.filter(c => c.jump >= 1 && c.jump <= 12);
+                  const targetList = stepCandidates.length > 0 ? stepCandidates : (nearCandidates.length > 0 ? nearCandidates : (withinOctave.length > 0 ? withinOctave : regBase));
 
                   targetList.forEach(c => {
                     let stepScore = 0;
@@ -4562,7 +4582,7 @@
                     } else {
                       stepScore = c.jump * 2.5;
                     }
-                    c.score = stepScore + c.fretDiff * 1.1;
+                    c.score = stepScore + c.fretDiff * 1.1 + regPenalty(c);
                   });
                   targetList.sort((a, b) => a.score - b.score);
                   const bestScore = targetList[0].score;
@@ -4573,8 +4593,8 @@
                   actualRoot1 = chosen.root1;
                 } else {
                   // 1小節目はミドルポジション（4〜7フレット付近）から自然に開始
-                  candidates.sort((a, b) => a.fretDiff - b.fretDiff);
-                  const topChoices = candidates.slice(0, Math.min(6, candidates.length));
+                  regBase.sort((a, b) => (a.fretDiff + regPenalty(a)) - (b.fretDiff + regPenalty(b)));
+                  const topChoices = regBase.slice(0, Math.min(6, regBase.length));
                   const chosen = pickWeighted(topChoices);
                   cell = chosen.cell;
                   actualRoot1 = chosen.root1;
@@ -4608,7 +4628,9 @@
                     const r2 = chord2.rootPc + oct * 12;
                     const j2 = Math.abs((r2 + secondHalfFirstOff) - midLastMidi);
                     const outRange = Math.max(0, SOLO_MIN_MIDI - (r2 + Math.min(...half2))) + Math.max(0, (r2 + Math.max(...half2)) - SOLO_MAX_MIDI);
-                    const sc = outRange * 20 + ((j2 === 0) ? 50 : ((j2 <= 2) ? j2 : j2 * 2));
+                    const mean2 = r2 + half2.reduce((a, b) => a + b, 0) / half2.length;
+                    const reg2 = Math.max(0, 57 - mean2) * 3 + Math.max(0, mean2 - 72) * 2;   // 後半も聞き取りやすい音域に（下降が下へ落ち続けないように）
+                    const sc = outRange * 20 + ((j2 === 0) ? 50 : ((j2 <= 2) ? j2 : j2 * 2)) + reg2;
                     if (!best || sc < best.sc) best = { sc, r2 };
                   }
                   actualRoot2 = best.r2;
@@ -5523,8 +5545,33 @@
               </div>)}
             </div>
 
+            {/* 追従する再生ボタン：上の再生コントロールが見えない時だけ画面下に出る */}
+            {ctrlOffscreen && (
+              <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-white/95 backdrop-blur border border-slate-200 shadow-lg rounded-full pl-2 pr-4 py-1.5">
+                <button
+                  onClick={() => (isPlaying ? pausePlayback() : startPlayback())}
+                  disabled={!playerReady || isPriming}
+                  title={isPlaying ? "一時停止" : "再生"}
+                  className={`w-11 h-11 flex items-center justify-center rounded-full text-base font-bold shadow-sm ${playerReady ? "bg-amber-500 text-white hover:bg-amber-600" : "bg-slate-100 text-slate-400"}`}
+                >
+                  {isPriming ? "…" : (isPlaying ? "❚❚" : "▶")}
+                </button>
+                <button
+                  onClick={restartPlayback}
+                  disabled={!playerReady}
+                  title="頭から"
+                  className="w-9 h-9 flex items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 text-sm hover:bg-slate-100 disabled:opacity-40"
+                >
+                  ⏮
+                </button>
+                <span className="text-xs font-bold text-slate-600 tabular-nums min-w-[4.5rem] text-center">
+                  {effMeasures > 0 ? `${curBeat >= 0 ? Math.min(effMeasures, Math.floor(curBeat / 4) + 1) : (selBar != null ? selBar + 1 : 1)} / ${effMeasures}小節` : ""}
+                </span>
+              </div>
+            )}
+
             {/* 再生コントロール（Play / Pause、頭出し、ループ、シークバー） */}
-            <div className="flex items-center gap-2">
+            <div ref={ctrlRef} className="flex items-center gap-2">
               <button
                 onClick={() => (isPlaying ? pausePlayback() : startPlayback())}
                 disabled={!playerReady || isPriming}
