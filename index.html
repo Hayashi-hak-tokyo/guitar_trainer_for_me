@@ -3200,6 +3200,21 @@
       return cells;
     };
 
+    // ── ドミナント7の小節で、実際に弾いた音からスケール名を判定（オルタード・メロディックマイナー／ハーモニックマイナー派生など）──
+    // S＝ルートからの音程（0〜11）の集合。半音階的な経過音が多いライン（♮7を含む・9種類以上）は判定しない
+    const domScaleName = (S, rootPc) => {
+      const has = (i) => S.has(i);
+      if (S.size < 4 || S.size >= 9 || has(11) || !has(4) && !has(10)) return null;
+      const P = (k) => PC_NAMES[(rootPc + k) % 12];
+      if (has(2) && has(6) && has(8) && !has(1) && !has(3) && !has(5) && !has(7) && !has(9)) return "ホールトーン";
+      if ((has(1) || has(3)) && (has(3) || has(6)) && (has(6) || has(8)) && !has(2) && !has(5) && !has(7) && !has(9)) return `オルタード（${P(1)} mel.min）`;
+      if (has(1) && has(8) && !has(2) && !has(3) && !has(6) && !has(9)) return `フリジアン・ドミナント（${P(5)} har.min）`;
+      if (has(1) && (has(3) || has(6)) && (has(7) || has(9)) && !has(2) && !has(5) && !has(8)) return "コンディミ（H-W）";
+      if (has(6) && (has(2) || has(9)) && !has(1) && !has(3) && !has(5) && !has(8)) return `リディアン♭7（${P(7)} mel.min）`;
+      if (has(8) && has(2) && !has(1) && !has(3) && !has(6) && !has(9)) return `ミクソ♭13（${P(5)} mel.min）`;
+      return null;
+    };
+
     // ── Lv3+：メロディックマイナー／ハーモニックマイナー ──
     // maj7はトライアドかメジャー・スケール。ドミナント7・マイナー・m7b5・dim7で、メロディックマイナー（MM）とハーモニックマイナー（HM）のモードを使う
     // pcs＝コードのルートから見たスケール音、ct＝コードトーン、color＝そのスケールらしい音（表拍に来てよい）、avoid＝表拍に置かない音、passing＝経過音としてだけ使う音
@@ -3211,7 +3226,7 @@
       const nm = (k) => PC_NAMES[(chord.rootPc + k) % 12];
       const out = [];
       const add = (fam, k, mode, o) => out.push({ fam, pcs: shiftPcs(fam === "MM" ? MM_PCS : HM_PCS, k), mode, par: { fam, root: (chord.rootPc + k) % 12 },
-        hint: `${nm(k)} ${fam === "MM" ? "mel.min" : "har.min"}${mode ? "＝" + mode : ""}`, ...o });
+        hint: mode && k !== 0 ? `${nm(0)} ${mode}（${nm(k)} ${fam === "MM" ? "mel.min" : "har.min"}）` : `${nm(k)} ${fam === "MM" ? "mel.min" : "har.min"}${mode ? "＝" + mode : ""}`, ...o });
       const nq = next ? chordQuality(next.name) : null;
       const down5 = next && ((next.rootPc - chord.rootPc + 12) % 12) === 5;      // 5度下（4度上）へ解決
       const downHalf = next && ((next.rootPc - chord.rootPc + 12) % 12) === 11;  // 半音下へ（裏コード）
@@ -3233,7 +3248,7 @@
         const toMinor = nq === "min" || nq === "hdim" || nq === "dim";
         if (wantMM || !toMinor) {
           add("MM", 1, "オルタード", { ct: [0, 4, 10], color: [1, 3, 6, 8], avoid: [] });
-          out.push({ fam: "PENT", par: { fam: "MM", root: (chord.rootPc + 1) % 12 }, pcs: shiftPcs([0, 3, 5, 7, 10], 3), hint: `${nm(3)}mペンタ＝オルタード`, ct: [10], color: [1, 3, 6, 8], avoid: [] });
+          out.push({ fam: "PENT", par: { fam: "MM", root: (chord.rootPc + 1) % 12 }, pcs: shiftPcs([0, 3, 5, 7, 10], 3), hint: `${nm(0)} オルタード（${nm(3)}mペンタ）`, ct: [10], color: [1, 3, 6, 8], avoid: [] });
         }
         if (wantMM && toMinor) add("MM", 5, "ミクソ♭6", { ct: [0, 4, 7, 10], color: [2, 8], avoid: [5] });
         if (wantHM) add("HM", 5, "フリジアン・ドミナント", { ct: [0, 4, 7, 10], color: [1, 8], avoid: [5] });
@@ -3377,7 +3392,8 @@
       const pairs = triadPairsFor(chord1);
       pairs.forEach(pr => {
         const A = triadPcs(pr.r[0]), B = triadPcs(pr.r[1]);
-        const hint = `${PC_NAMES[(chord1.rootPc + pr.r[0]) % 12]}+${PC_NAMES[(chord1.rootPc + pr.r[1]) % 12]}`;
+        const pairNm = `${PC_NAMES[(chord1.rootPc + pr.r[0]) % 12]}+${PC_NAMES[(chord1.rootPc + pr.r[1]) % 12]}`;
+        const hint = pr.name === "altered" ? `${chord1.name} オルタード（${pairNm}）` : pairNm;   // ドミナントのオルタードはスケール名も出す
         const starts = [];
         for (let v = 0; v < 24; v++) if (A.includes(v % 12)) starts.push(v);
         if (twoChords) {
@@ -4942,7 +4958,23 @@
             }
 
             lineAbc += measureAbc + " | ";
-            tabMeasures.push({ chord: chordRaw, notes: measureTabNotes, rests: measureRests, tieTails: measureTieTails, hint: cell && cell.hint ? cell.hint : null });
+            // ドミナント7で弾いた音がオルタードやHM派生のスケールなら、その名前を出す（実フレーズ・完コピも含む）
+            let barHint = cell && cell.hint ? cell.hint : null;
+            if (!barHint && !currentSong.noDegrees) {
+              const segs = c2Str ? [[chord1, 0, 2], [chord2, 2, 4]] : [[chord1, 0, 4]];
+              const names = [];
+              segs.forEach(([ch, b0, b1]) => {
+                if (!ch || chordQuality(ch.name) !== "dom") return;
+                const ns = measureNotesData.filter(n => n.beatPos >= b0 - 1e-6 && n.beatPos < b1 - 1e-6);
+                if (ns.length < 3) return;
+                const S = new Set();
+                ns.forEach(n => [n.midi, ...(n.chordExtra || [])].forEach(m => S.add(((m - ch.rootPc) % 12 + 12) % 12)));
+                const nm = domScaleName(S, ch.rootPc);
+                if (nm) names.push(`${ch.name} ${nm}`);
+              });
+              if (names.length) barHint = names.join(" ／ ");
+            }
+            tabMeasures.push({ chord: chordRaw, notes: measureTabNotes, rests: measureRests, tieTails: measureTieTails, hint: barHint });
             
             let compAccRef = {};
             const v1 = getPianoVoicing(chord1, currentSong.key, compAccRef);
