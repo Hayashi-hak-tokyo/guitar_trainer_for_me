@@ -83,6 +83,9 @@
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen p-3 md:p-6 flex flex-col">
   <div id="root" class="max-w-6xl mx-auto w-full flex-1 flex flex-col"></div>
 
+  <!-- 読み込んだメロディ（「メロディ込みで保存」で書き込まれる。手で編集しない） -->
+  <script id="embeddedMelodies" type="application/json">{}</script>
+
   <script type="text/babel">
     const { useState, useEffect, useRef } = React;
 
@@ -4920,7 +4923,9 @@
               midi = 12 * (oc + 1) + STEP[st] + al;
             }
             const tieStart = [...el.querySelectorAll("tie")].some(t => t.getAttribute("type") === "start");
-            notes.push({ beat: pos / divisions, len: dur / divisions, midi, tieStart });
+            const tieStop = [...el.querySelectorAll("tie")].some(t => t.getAttribute("type") === "stop");
+            const trip = el.querySelector("time-modification > actual-notes")?.textContent === "3";
+            notes.push({ beat: pos / divisions, len: dur / divisions, midi, tieStart, tieStop, trip });
             pos += dur;
           }
         });
@@ -4944,15 +4949,30 @@
         }
       }
       // 弱起（最初の不完全小節）は外す
-      const body = expanded.filter((m, i) => !(i === 0 && (m.implicit || m.total < 4 - 1e-6)));
+      // 弱起：implicit の小節か、コードの付いていない短い最初の小節だけ外す（コードがあれば普通の小節として扱う）
+      const body = expanded.filter((m, i) => !(i === 0 && (m.implicit || (m.total < 4 - 1e-6 && !m.harms.length))));
       const shortBars = body.map((m, i) => (Math.abs(m.total - 4) > 1e-6 && m.notes.length) ? i + 1 : null).filter(Boolean);
       // 8分の格子にそろえて、使える音価に分ける
       const PIECES = [[4, "1"], [3, "2."], [2, "2"], [1.5, "4."], [1, "4"], [.5, "8"]];
       const RESTP = [[4, "z1"], [2, "z2"], [1, "z4"], [.5, "z8"]];
       const melodyBars = body.map(m => {
         const evs = [];
-        const sounding = m.notes.filter(n => n.midi !== null);
-        const onsets = sounding.map(n => ({ ...n, q: Math.min(3.5, Math.round(n.beat * 2) / 2) }));
+        // 同じ小節の中のタイは1つの音にまとめる（タイの先で弾き直さない）
+        const sounding = [];
+        m.notes.filter(n => n.midi !== null).forEach(n => {
+          const pv = sounding[sounding.length - 1];
+          if (n.tieStop && pv && pv.tieStart && pv.midi === n.midi && Math.abs(pv.beat + pv.len - n.beat) < 1e-6) { pv.len += n.len; pv.tieStart = n.tieStart; }
+          else sounding.push({ ...n });
+        });
+        // 1拍3連（拍の頭・1/3・2/3に音がある拍）は3連のまま残す
+        const tripBeats = new Set();
+        for (let b = 0; b < 4; b++) {
+          const ins = sounding.filter(n => n.beat >= b - 1e-6 && n.beat < b + 1 - 1e-6);
+          const at = (f) => ins.some(n => Math.abs(n.beat - (b + f)) < .02);
+          if (ins.length === 3 && at(0) && at(1 / 3) && at(2 / 3)) tripBeats.add(b);
+        }
+        const onsets = sounding.filter(n => !tripBeats.has(Math.floor(n.beat + 1e-6)) || Math.abs(n.beat - Math.round(n.beat)) < .02)
+          .map(n => ({ ...n, q: Math.min(3.5, Math.round(n.beat * 2) / 2), tb: tripBeats.has(Math.round(n.beat)) && Math.abs(n.beat - Math.round(n.beat)) < .02 }));
         const uniq = []; onsets.forEach(n => { if (!uniq.length || uniq[uniq.length - 1].q !== n.q) uniq.push(n); });
         let cur = 0;
         const pushRest = (len) => { let r = len; RESTP.forEach(([b, z]) => { while (r >= b - 1e-6) { evs.push([z]); r -= b; } }); };
@@ -4963,7 +4983,15 @@
         };
         uniq.forEach((n, k) => {
           if (n.q > cur) pushRest(n.q - cur);
-          const end = k + 1 < uniq.length ? uniq[k + 1].q : Math.min(4, Math.max(n.q + .5, Math.round((n.beat + n.len) * 2) / 2));
+          if (n.tb) {   // 3連の拍：3つの音を trip8 で
+            const b = Math.round(n.beat);
+            sounding.filter(x => x.beat >= b - .02 && x.beat < b + 1 - .02).forEach(x => evs.push(["trip8", x.midi]));
+            cur = b + 1; return;
+          }
+          const next = k + 1 < uniq.length ? uniq[k + 1].q : 4;
+          // 音の長さどおりに切る（スタッカートの後の休符を残す）。次の音までが短いときはつなげる
+          const own = Math.max(n.q + .5, Math.round((n.beat + n.len) * 2) / 2);
+          const end = Math.min(next, own, 4);
           pushNote(Math.max(.5, end - n.q), n.midi, n.tieStart && end >= 4 - 1e-6);
           cur = n.q + Math.max(.5, end - n.q);
         });
@@ -4987,12 +5015,45 @@
         if (shift) melodyBars.forEach(bar => bar.forEach(e => { if (e.length > 1) e[1] += shift; }));
       }
       const title = doc.querySelector("work > work-title")?.textContent?.trim() || doc.querySelector("movement-title")?.textContent?.trim() || "読み込んだ曲";
-      return { title, key: FIFTHS_KEY[String(fifths)] || "C", melodyBars, chords, shortBars };
+      const hasChords = body.filter(m => m.harms.length).length >= body.length / 2;
+      const harmBars = body.map(m => m.harms.length > 0);
+      return { title, key: FIFTHS_KEY[String(fifths)] || "C", melodyBars, chords, shortBars, hasChords, harmBars };
     };
     // 保存してあるメロディを曲に付ける（起動時）
     const USER_MELODY_KEY = "jgst_user_melodies_v1";
-    const loadUserMelodies = () => { try { return JSON.parse(localStorage.getItem(USER_MELODY_KEY) || "{}") || {}; } catch (e) { return {}; } };
-    const saveUserMelodies = (obj) => { try { localStorage.setItem(USER_MELODY_KEY, JSON.stringify(obj)); } catch (e) {} };
+    // ファイルに書き込まれたメロディ（メロディ込みで保存したファイル）。この端末で読み込んだもの（localStorage）が優先
+    const EMBEDDED_MELODIES = (() => { try { return JSON.parse(document.getElementById("embeddedMelodies")?.textContent || "{}") || {}; } catch (e) { return {}; } })();
+    const USER_MELODY_DEL_KEY = "jgst_user_melodies_deleted_v1";   // ファイル内のメロディのうち、この端末で消したもの
+    const loadDeleted = () => { try { return new Set(JSON.parse(localStorage.getItem(USER_MELODY_DEL_KEY) || "[]")); } catch (e) { return new Set(); } };
+    const loadUserMelodies = () => {
+      let local = {}; try { local = JSON.parse(localStorage.getItem(USER_MELODY_KEY) || "{}") || {}; } catch (e) {}
+      const del = loadDeleted(), out = {};
+      Object.entries(EMBEDDED_MELODIES).forEach(([k, v]) => { if (!del.has(k) && !(k in local)) out[k] = v; });
+      return { ...out, ...local };
+    };
+    const saveUserMelodies = (obj) => {
+      try {
+        localStorage.setItem(USER_MELODY_KEY, JSON.stringify(obj));
+        const del = loadDeleted();
+        Object.keys(EMBEDDED_MELODIES).forEach(k => { if (k in obj) del.delete(k); else del.add(k); });
+        localStorage.setItem(USER_MELODY_DEL_KEY, JSON.stringify([...del]));
+      } catch (e) {}
+    };
+    // 今のメロディをすべて書き込んだ、このアプリのファイルを作ってダウンロードする
+    const exportAppWithMelodies = () => {
+      const src = window.__SRC_HTML;
+      if (!src) throw new Error("ファイルの中身を控えられませんでした");
+      const um = loadUserMelodies();
+      const json = JSON.stringify(um).replace(/</g, "\\u003c");
+      const tagRe = /(<script id="embeddedMelodies" type="application\/json">)[\s\S]*?(<\/script>)/;
+      if (!tagRe.test(src)) throw new Error("メロディを書き込む場所が見つかりません");
+      const html = src.replace(tagRe, (m, a, b) => a + json + b);
+      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      const a = document.createElement("a"); a.href = url; a.download = "JazzGuitarSoloTrainer.html";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      return Object.keys(um).length;
+    };
     const applyUserMelodies = () => {
       const um = loadUserMelodies();
       // 新しい曲として保存したものが、同じ曲名・同じ小節数のプリセットに合うなら、プリセットに統合する
@@ -5000,38 +5061,56 @@
       let changed = false;
       Object.entries(um).forEach(([title, v]) => {
         if (!v.chords) return;
-        const pre = STANDARD_SONGS.find(sg => !sg.isTranscription && !sg.userSong && sg.title !== title && nt(sg.title) === nt(title) && v.melodyBars && sg.measures === v.melodyBars.length);
-        if (pre) { um[pre.title] = { melodyBars: v.melodyBars }; delete um[title]; changed = true; }
+        const fold = (sg) => { const n = v.melodyBars ? v.melodyBars.length : 0; if (!n || n % sg.measures) return null; const a = JSON.stringify(v.melodyBars.slice(0, sg.measures)); for (let i = sg.measures; i < n; i += sg.measures) if (JSON.stringify(v.melodyBars.slice(i, i + sg.measures)) !== a) return null; return v.melodyBars.slice(0, sg.measures); };
+        const pre = STANDARD_SONGS.find(sg => !sg.isTranscription && !sg.userSong && sg.title !== title && nt(sg.title) === nt(title) && fold(sg));
+        if (pre) { um[pre.title] = { melodyBars: fold(pre) }; delete um[title]; changed = true; }
       });
       if (changed) saveUserMelodies(um);
       Object.entries(um).forEach(([title, v]) => {
         let song = STANDARD_SONGS.find(sg => sg.title === title);
         if (!song && v.chords) { song = { title, key: v.key || "C", measures: v.chords.length, chords: v.chords, userSong: true }; STANDARD_SONGS.push(song); }
-        if (song && !song.isTranscription && v.melodyBars && v.melodyBars.length === song.measures) { song.melodyBars = v.melodyBars; song.userMelody = true; }
+        if (song && !song.isTranscription && v.melodyBars && v.melodyBars.length === song.measures) {
+          song.melodyBars = v.melodyBars; song.userMelody = true;
+          if (v.fileChords && v.fileChords.length === song.measures) { if (!song.presetChords) song.presetChords = [...song.chords]; song.chords = [...v.fileChords]; }
+        }
       });
     };
 
     applyUserMelodies();
 
-    // ── Googleドライブの共有フォルダから MusicXML を自動で読み込む ──
-    // フォルダは「リンクを知っている全員が閲覧可」にし、Google Cloud で作った API キー（Drive API を有効化）を使う。
-    // 曲名（ファイル内の曲名かファイル名）が同じ・小節数が同じプリセットにメロディを付け、合わなければ新しい曲を作る
-    const DRIVE_CFG_KEY = "jgst_drive_cfg_v1";
-    // 既定の設定（このファイルを開いた端末では、何も入れなくてもこのフォルダを読む）。画面で保存した設定があればそちらを使う
-    const DEFAULT_DRIVE_CFG = { folder: "https://drive.google.com/drive/folders/1q7EbIQoM4GQvCKf9ZNd7-_D--Mu9rAh0", apiKey: "AIzaSyDhT6hyS_1KeqDssFplos7zwc_yjBVcU9c" };
-    const loadDriveCfg = () => { try { const c = JSON.parse(localStorage.getItem(DRIVE_CFG_KEY) || "null"); return c || { ...DEFAULT_DRIVE_CFG }; } catch (e) { return { ...DEFAULT_DRIVE_CFG }; } };
-    const saveDriveCfg = (c) => { try { c ? localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(c)) : localStorage.removeItem(DRIVE_CFG_KEY); } catch (e) {} };
-    const driveFolderId = (url) => { const m = String(url || "").match(/folders\/([A-Za-z0-9_-]+)/) || String(url || "").match(/[?&]id=([A-Za-z0-9_-]+)/); return m ? m[1] : (/^[A-Za-z0-9_-]{15,}$/.test(String(url || "").trim()) ? String(url).trim() : null); };
+    try { localStorage.removeItem("jgst_drive_cfg_v1"); } catch (e) {}   // 以前のGoogleドライブ設定（APIキー）を消す
     const normTitle = (t) => String(t || "").toLowerCase().replace(/\.(musicxml|xml)$/, "").replace(/（.*?）|\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
     // 読み込んだ結果を曲に付ける（preferSong：小節数が同じならこの曲に付ける）。保存もする。付けた曲を返す
-    const attachMelody = (r, preferSong, fileName, tag) => {
+    // リピートを展開して同じテーマが2回（以上）並んだときは1コーラス分にたたむ（ブルースのテーマなど）
+    const foldRepeats = (r, measures) => {
+      const n = r.melodyBars.length;
+      if (!measures || n <= measures || n % measures) return r;
+      const k = n / measures, first = JSON.stringify(r.melodyBars.slice(0, measures));
+      for (let i = 1; i < k; i++) if (JSON.stringify(r.melodyBars.slice(i * measures, (i + 1) * measures)) !== first) return r;
+      return { ...r, melodyBars: r.melodyBars.slice(0, measures), chords: r.chords.slice(0, measures), harmBars: r.harmBars && r.harmBars.slice(0, measures), shortBars: (r.shortBars || []).filter(b => b <= measures) };
+    };
+    const attachMelody = (r0, preferSong, fileName, tag) => {
       const um = loadUserMelodies();
+      let r = r0;
+      {
+        const keys0 = [normTitle(r0.title), normTitle(fileName)].filter(Boolean);
+        const cand = (preferSong && !preferSong.isTranscription ? [preferSong] : []).concat(STANDARD_SONGS.filter(sg => !sg.isTranscription && !sg.userSong && keys0.includes(normTitle(sg.title))));
+        for (const c of cand) { const f = foldRepeats(r0, c.measures); if (f.melodyBars.length === c.measures) { r = f; break; } }
+      }
       const keys = [normTitle(r.title), normTitle(fileName)].filter(Boolean);
       let song = preferSong && !preferSong.isTranscription && r.melodyBars.length === preferSong.measures ? STANDARD_SONGS.find(sg => sg.title === preferSong.title) || preferSong : null;
       if (!song) song = STANDARD_SONGS.find(sg => !sg.isTranscription && !sg.userSong && sg.measures === r.melodyBars.length && keys.includes(normTitle(sg.title)));
       if (song) {
         song.melodyBars = r.melodyBars; song.userMelody = true;
-        um[song.title] = { melodyBars: r.melodyBars };
+        // ファイルにコードが書いてあれば、そのコードを使う（メロディとコードの位置をファイルどおりにそろえる）
+        // コードが書いていない小節はプリセットのコードを残す（ファイル側は「前のコードが続く」だけなので）
+        let fileChords = null;
+        if (r.hasChords && r.chords.length === song.measures) {
+          if (!song.presetChords) song.presetChords = [...song.chords];
+          fileChords = r.chords.map((c, i) => (r.harmBars && !r.harmBars[i]) ? song.presetChords[i] : c);
+          song.chords = [...fileChords];
+        }
+        um[song.title] = fileChords ? { melodyBars: r.melodyBars, fileChords } : { melodyBars: r.melodyBars };
       } else {
         const title = r.title + `（${tag}）`;
         song = STANDARD_SONGS.find(sg => sg.title === title);
@@ -5042,25 +5121,6 @@
       saveUserMelodies(um);
       return song;
     };
-    const syncDriveFolder = async (cfg) => {
-      const id = driveFolderId(cfg && cfg.folder);
-      if (!id || !cfg.apiKey) throw new Error("フォルダのリンクとAPIキーを入れてください");
-      const q = encodeURIComponent(`'${id}' in parents and trashed=false`);
-      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=200&key=${encodeURIComponent(cfg.apiKey)}`);
-      if (!res.ok) throw new Error(`フォルダを開けませんでした（${res.status}）。共有設定とAPIキーを確認してください`);
-      const files = ((await res.json()).files || []).filter(f => /\.(musicxml|xml)$/i.test(f.name));
-      const done = [], failed = [];
-      for (const f of files) {
-        try {
-          const fr = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&key=${encodeURIComponent(cfg.apiKey)}`);
-          if (!fr.ok) throw new Error(String(fr.status));
-          const r = parseMusicXML(await fr.text());
-          done.push(attachMelody(r, null, f.name, "Drive").title);
-        } catch (e) { failed.push(f.name); }
-      }
-      return { done, failed, total: files.length };
-    };
-
     function App() {
       const [category, setCategory] = useState("ALL");
       const [borrowRhythm, setBorrowRhythm] = useState(true);  // Lv1でJazz Phraseのリズムを借りる
@@ -5076,35 +5136,33 @@
           try {
             const r = parseMusicXML(String(rd.result));
             const song = attachMelody(r, currentSong, file.name, "読み込み");
-            setImportMsg((song.userSong ? `新しい曲「${song.title}」を作りました（${r.melodyBars.length}小節・コードもファイルから）` : `「${song.title}」にメロディを付けました（${r.melodyBars.length}小節）`)
+            setImportMsg((song.userSong ? `新しい曲「${song.title}」を作りました（${song.measures}小節・コードもファイルから）` : `「${song.title}」にメロディを付けました（${song.measures}小節${r.melodyBars.length > song.measures ? "・リピートは1コーラスにまとめました" : ""}）`)
               + (r.shortBars.length ? `／4拍になっていない小節：${r.shortBars.join("・")}（反復を展開した後の番号）` : ""));
             setCurrentSong({ ...song }); setMeasureCount(song.measures); setChords([...song.chords]); setThemeOn(true);
           } catch (err) { setImportMsg("読み込めませんでした：" + err.message); }
         };
         rd.readAsText(file);
       };
-      // Googleドライブ連携
-      const [driveCfg, setDriveCfg] = useState(() => loadDriveCfg() || { folder: "", apiKey: "" });
-      const [driveOpen, setDriveOpen] = useState(false);
-      const [driveMsg, setDriveMsg] = useState("");
-      const runDriveSync = async (cfg) => {
-        setDriveMsg("Googleドライブを読み込み中…");
-        try {
-          const r = await syncDriveFolder(cfg);
-          setDriveMsg(`Googleドライブ：${r.done.length}/${r.total} 曲を読み込みました${r.done.length ? "（" + r.done.join("、") + "）" : ""}${r.failed.length ? "／読めなかったファイル：" + r.failed.join("、") : ""}`);
-          const cur = STANDARD_SONGS.find(sg => sg.title === currentSong.title);
-          if (cur) { setCurrentSong({ ...cur }); }
-        } catch (e) { setDriveMsg("Googleドライブ：" + e.message); }
-      };
-      useEffect(() => { const c = loadDriveCfg(); if (c && c.folder && c.apiKey) runDriveSync(c); }, []);   // 起動時に自動で読み込む
-      const removeUserMelody = () => {
-        const um = loadUserMelodies(); delete um[currentSong.title]; saveUserMelodies(um);
-        const song = STANDARD_SONGS.find(sg => sg.title === currentSong.title);
-        if (song) { delete song.melodyBars; delete song.userMelody; }
+      // 読み込んだメロディを消す（title を省くと今の曲）。新しく作った曲は曲ごと消し、プリセットはコードを元に戻す
+      const [melListOpen, setMelListOpen] = useState(false);
+      const [melTick, setMelTick] = useState(0);
+      const [pendingDel, setPendingDel] = useState(null);   // 消す前の確認中の曲
+      const removeUserMelody = (title0) => {
+        const title = typeof title0 === "string" ? title0 : currentSong.title;
+        const um = loadUserMelodies(); delete um[title]; saveUserMelodies(um);
+        const song = STANDARD_SONGS.find(sg => sg.title === title);
+        if (song) { delete song.melodyBars; delete song.userMelody; if (song.presetChords) { song.chords = song.presetChords; delete song.presetChords; } }
         if (song && song.userSong) STANDARD_SONGS.splice(STANDARD_SONGS.indexOf(song), 1);
-        const next = song && !song.userSong ? { ...song } : STANDARD_SONGS[0];
-        setCurrentSong(next); setMeasureCount(next.measures); setChords([...next.chords]); setThemeOn(false);
-        setImportMsg("読み込んだメロディを消しました");
+        if (title === currentSong.title) {
+          const next = song && !song.userSong ? { ...song } : STANDARD_SONGS[0];
+          setCurrentSong(next); setMeasureCount(next.measures); setChords([...next.chords]); setThemeOn(false);
+        }
+        setMelTick(t => t + 1);
+        setImportMsg(`「${title}」の読み込んだメロディを消しました`);
+      };
+      const openSong = (title) => {
+        const song = STANDARD_SONGS.find(sg => sg.title === title); if (!song) return;
+        setCurrentSong({ ...song }); setMeasureCount(song.measures); setChords([...song.chords]);
       };            // テーマ演奏（メロディのある曲だけ）：テーマ→アドリブ→テーマ              // 何コーラス生成するか（完コピ曲以外）          // Lv3+：MM・HMのどちらを中心にするか
       const [showStaff, setShowStaff] = useState(false);   // 五線譜は初期状態で畳む（TAB主役）
       const [showDegrees, setShowDegrees] = useState(true);
@@ -6412,25 +6470,41 @@
                   読み込んだメロディを消す
                 </button>
               )}
-              <button onClick={() => setDriveOpen(o => !o)} className="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-600 font-bold text-xs rounded-xl border border-slate-200 shadow-sm">
-                ☁ Googleドライブ
+              <button onClick={() => setMelListOpen(o => !o)} className="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-600 font-bold text-xs rounded-xl border border-slate-200 shadow-sm">
+                ☰ 読み込んだ曲
+              </button>
+              <button onClick={() => { try { const n = exportAppWithMelodies(); setImportMsg(`メロディ ${n} 曲を書き込んだファイルを保存しました。次からはこのファイルを開けば、読み込みなしでテーマが出ます`); } catch (e) { setImportMsg("保存できませんでした：" + e.message); } }}
+                title="読み込んだメロディをすべてこのアプリのファイルに書き込んで保存します（次からファイル選択なしで使えます）"
+                className="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-600 font-bold text-xs rounded-xl border border-slate-200 shadow-sm">
+                ⬇ メロディ込みで保存
               </button>
               {importMsg && <span className="text-[11px] font-bold text-slate-500">{importMsg}</span>}
-              {driveMsg && <span className="text-[11px] font-bold text-slate-500">{driveMsg}</span>}
-              {driveOpen && (
-                <div className="w-full flex flex-col gap-2 bg-white p-3 rounded-xl border border-slate-200 shadow-sm text-xs">
-                  <div className="font-bold text-slate-700">Googleドライブのフォルダから MusicXML を自動で読み込む（起動するたび）</div>
-                  <input value={driveCfg.folder} onChange={e => setDriveCfg({ ...driveCfg, folder: e.target.value })} placeholder="フォルダのリンク（https://drive.google.com/drive/folders/…）"
-                    className="px-2 py-1.5 border border-slate-200 rounded-lg" />
-                  <input value={driveCfg.apiKey} onChange={e => setDriveCfg({ ...driveCfg, apiKey: e.target.value })} placeholder="APIキー（Google Cloud・Drive API）"
-                    className="px-2 py-1.5 border border-slate-200 rounded-lg" />
-                  <div className="flex gap-2">
-                    <button onClick={() => { saveDriveCfg(driveCfg); runDriveSync(driveCfg); }} className="px-3 py-1.5 bg-amber-500 text-white font-bold rounded-lg">保存して読み込む</button>
-                    <button onClick={() => { saveDriveCfg(null); setDriveCfg({ folder: "", apiKey: "" }); setDriveMsg("Googleドライブ連携を外しました"); }} className="px-3 py-1.5 bg-white text-slate-500 font-bold rounded-lg border border-slate-200">連携を外す</button>
+              {melListOpen && (() => {
+                const um = loadUserMelodies(); void melTick;
+                const items = Object.entries(um).filter(([t, v]) => v && v.melodyBars);
+                return (
+                  <div className="w-full flex flex-col gap-1.5 bg-white p-3 rounded-xl border border-slate-200 shadow-sm text-xs">
+                    <div className="font-bold text-slate-700">読み込んだメロディ（{items.length}曲）</div>
+                    {!items.length && <div className="text-slate-500">まだありません。「♪ メロディを読み込む」から .musicxml を選んでください。</div>}
+                    {items.map(([t, v]) => (
+                      <div key={t} className="flex items-center gap-2 border-t border-slate-100 pt-1.5">
+                        <span className={"font-bold " + (t === currentSong.title ? "text-amber-600" : "text-slate-700")}>{t}</span>
+                        <span className="text-[11px] text-slate-400">{v.melodyBars.length}小節・{v.chords ? "新しく作った曲" : (v.fileChords ? "プリセットに付けた（コードもファイルから）" : "プリセットに付けた")}</span>
+                        <span className="flex-1" />
+                        {t !== currentSong.title && <button onClick={() => openSong(t)} className="px-2 py-1 bg-white text-amber-600 font-bold rounded-lg border border-slate-200">開く</button>}
+                        {pendingDel === t ? (<>
+                          <span className="text-[11px] text-rose-500">{v.chords ? "曲ごと消えます" : "プリセットの曲とコードは残ります"}</span>
+                          <button onClick={() => { setPendingDel(null); removeUserMelody(t); }} className="px-2 py-1 bg-rose-500 text-white font-bold rounded-lg">消す</button>
+                          <button onClick={() => setPendingDel(null)} className="px-2 py-1 bg-white text-slate-500 font-bold rounded-lg border border-slate-200">やめる</button>
+                        </>) : (
+                          <button onClick={() => setPendingDel(t)} className="px-2 py-1 bg-white text-rose-500 font-bold rounded-lg border border-slate-200">消す</button>
+                        )}
+                      </div>
+                    ))}
+                    <div className="text-[11px] text-slate-400">ファイルに書き込んだ曲を消したときは、もう一度「⬇ メロディ込みで保存」をするとファイルからも消えます。</div>
                   </div>
-                  <div className="text-[11px] text-slate-500">曲名（ファイルの中の曲名かファイル名）と小節数がプリセットと同じなら、その曲のテーマになります。違えば「（曲名）（Drive）」という新しい曲になります。非圧縮の .musicxml にしてください。</div>
-                </div>
-              )}
+                );
+              })()}
 
               <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-sm transition hover:bg-slate-50">
                 <input
@@ -6741,6 +6815,10 @@
 
     const root = ReactDOM.createRoot(document.getElementById('root'));
     root.render(<App />);
+  </script>
+  <script>
+    // 「メロディ込みで保存」用に、画面を作る前のこのファイルの中身を控えておく
+    window.__SRC_HTML = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
   </script>
 </body>
 </html>
