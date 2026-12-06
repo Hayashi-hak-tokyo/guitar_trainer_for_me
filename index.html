@@ -3332,11 +3332,18 @@
               // リズム表示用：音符（和音は1つ）＋タイの後ろ側
               const rhythm = [...mains.map(n => ({ beatPos: n.beatPos, dur: n.dur })), ...((m.tieTails || []).map(n => ({ beatPos: n.beatPos, dur: n.dur })))]
                 .sort((a, b) => a.beatPos - b.beatPos);
-              const isShort = (d) => d < 0.99;
+              const isQTrip = (d) => Math.abs(d - 2/3) < 0.02;   // 4分3連（2拍に3つ）：連桁なしの4分音符＋かぎ括弧の「3」
+              const isShort = (d) => d < 0.99 && !isQTrip(d);
               const is16 = (d) => d < 0.3;              // 16分・3連16分
               const isTrip = (d) => Math.abs(d - 1/3) < 0.02 || Math.abs(d - 1/6) < 0.02;
               const groups = {};
               rhythm.forEach(r => { if (isShort(r.dur)) { const g = Math.floor(r.beatPos + 1e-6); (groups[g] = groups[g] || []).push(r); } });
+              // 4分3連のかたまり（休符も含めて、始まりから2拍分）
+              const qGroups = [];
+              [...rhythm, ...(m.rests || [])].filter(r => isQTrip(r.dur)).sort((a, b) => a.beatPos - b.beatPos).forEach(r => {
+                const g = qGroups[qGroups.length - 1];
+                if (g && r.beatPos < g.start + 2 - 0.02) g.items.push(r); else qGroups.push({ start: r.beatPos, items: [r] });
+              });
 
               return (
                 <g key={mIdx} onClick={onBarClick ? () => onBarClick(gIdx) : undefined} style={onBarClick ? { cursor: "pointer" } : undefined}>
@@ -3437,9 +3444,21 @@
                       </g>
                     );
                   })}
+                  {qGroups.map((g, gi) => {
+                    // 4分3連：音符の下に、かぎ括弧と「3」
+                    const x1 = xOf(mStart, g.items[0].beatPos) - 4, x2 = xOf(mStart, g.items[g.items.length - 1].beatPos) + 4, y = BEAM_Y + 6;
+                    const xm = (x1 + x2) / 2;
+                    return (
+                      <g key={"q" + gi}>
+                        <path d={`M${x1},${y - 4} V${y} H${xm - 6} M${xm + 6},${y} H${x2} V${y - 4}`} fill="none" stroke="#334155" strokeWidth="1.2" />
+                        <text x={xm} y={y + 4} textAnchor="middle" fill="#334155" fontSize="10" fontWeight="700" fontStyle="italic">3</text>
+                      </g>
+                    );
+                  })}
                   {(m.rests || []).map((r, i) => {
                     const x = xOf(mStart, r.beatPos) + (r.dur >= 3.9 ? (measureWidth - 34) * 0.4 : 0);
-                    const kind = r.dur >= 3.9 ? "whole" : r.dur >= 1.99 ? "half" : r.dur >= 0.99 ? "quarter" : r.dur >= 0.49 ? "eighth" : "sixteenth";
+                    // 3連の休符：4分3連の休符は4分休符、8分3連の休符は8分休符の形
+                    const kind = r.dur >= 3.9 ? "whole" : r.dur >= 1.99 ? "half" : r.dur >= 0.6 ? "quarter" : r.dur >= 0.3 ? "eighth" : "sixteenth";
                     return <g key={"z" + i}>{REST_SHAPES[kind](x, REST_Y)}</g>;
                   })}
 
