@@ -5090,10 +5090,49 @@
       // Tailwind が実行時に足した <style> は保存しない（開くたびに作り直されるので）
       const html = src.replace(/<style>[^<]*tailwindcss v[\s\S]*?<\/style>/g, "").replace(tagRe, (m, a, b) => a + json + b);
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      const a = document.createElement("a"); a.href = url; a.download = "JazzGuitarSoloTrainer.html";
+      const a = document.createElement("a"); a.href = url; a.download = "index.html";   // 置いてある index.html とそのまま差し替えられる名前
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       return Object.keys(um).length;
+    };
+    // ── 別の端末へ持っていく：メロディだけを小さなファイル（.json）に書き出す／読み込む ──
+    //  読み込めるもの：このボタンで書き出した .json、「メロディ込みで保存」した .html（ベース版のものも可。メロディの形は共通）
+    const exportMelodiesFile = () => {
+      const um = loadUserMelodies(), n = Object.keys(um).length;
+      if (!n) throw new Error("書き出すメロディがありません");
+      const data = { kind: "solo-trainer-melodies", version: 1, from: "JazzGuitarSoloTrainer", savedAt: new Date().toISOString(), melodies: um };
+      const d = new Date(), p2 = (x) => String(x).padStart(2, "0");
+      const name = `melodies_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}.json`;
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+      const a = document.createElement("a"); a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      return { n, name };
+    };
+    const parseMelodiesFile = (text) => {
+      const m = String(text).match(/<script id="embeddedMelodies" type="application\/json">([\s\S]*?)<\/script>/);
+      let obj;
+      try { obj = JSON.parse(m ? m[1] : text); } catch (e) { throw new Error("メロディのファイルとして読めませんでした"); }
+      const mel = obj && obj.melodies && typeof obj.melodies === "object" ? obj.melodies : obj;
+      const out = {};
+      Object.entries(mel || {}).forEach(([t, v]) => {
+        const okBars = v && Array.isArray(v.melodyBars) && v.melodyBars.length && v.melodyBars.every(b => Array.isArray(b) && b.every(e => Array.isArray(e) && typeof e[0] === "string"));
+        const okChords = !v || !v.chords || (Array.isArray(v.chords) && v.chords.every(c => typeof c === "string"));
+        if (typeof t === "string" && t.length < 200 && okBars && okChords) out[t] = v;
+      });
+      if (!Object.keys(out).length) throw new Error("メロディが入っていません");
+      return out;
+    };
+    // 今の端末のメロディに足す（同じ曲名は読み込んだ方で上書き）
+    const mergeMelodies = (incoming) => {
+      const um = loadUserMelodies(); let added = 0, updated = 0, same = 0;
+      Object.entries(incoming).forEach(([t, v]) => {
+        if (!(t in um)) added++; else if (JSON.stringify(um[t]) === JSON.stringify(v)) same++; else updated++;
+        um[t] = v;
+      });
+      saveUserMelodies(um);
+      applyUserMelodies();
+      return { added, updated, same };
     };
     const applyUserMelodies = () => {
       const um = loadUserMelodies();
@@ -5171,18 +5210,32 @@
       const [choruses, setChoruses] = useState(1);
       const [themeOn, setThemeOn] = useState(false);
       const [importMsg, setImportMsg] = useState("");
-      const importMelodyFile = (file) => {
+      const importMelodyFile = (file) => new Promise((resolve) => {
         const rd = new FileReader();
         rd.onload = () => {
+          const text = String(rd.result);
           try {
-            const r = parseMusicXML(String(rd.result));
+            if (/\.(html?|json)$/i.test(file.name) || /<script id="embeddedMelodies"/.test(text)) {
+              const r = mergeMelodies(parseMelodiesFile(text));
+              resolve(`「${file.name}」から取り込みました：新しく ${r.added} 曲${r.updated ? `・上書き ${r.updated} 曲` : ""}${r.same ? `・同じだった ${r.same} 曲` : ""}`);
+              return;
+            }
+            const r = parseMusicXML(text);
             const song = attachMelody(r, currentSong, file.name, "読み込み");
-            setImportMsg((song.userSong ? `新しい曲「${song.title}」を作りました（${song.measures}小節・コードもファイルから）` : `「${song.title}」にメロディを付けました（${song.measures}小節${r.melodyBars.length > song.measures ? "・リピートは1コーラスにまとめました" : ""}）`)
-              + (r.shortBars.length ? `／4拍になっていない小節：${r.shortBars.join("・")}（反復を展開した後の番号）` : ""));
             setCurrentSong({ ...song }); setMeasureCount(song.measures); setChords([...song.chords]); setThemeOn(true);
-          } catch (err) { setImportMsg("読み込めませんでした：" + err.message); }
+            resolve((song.userSong ? `新しい曲「${song.title}」を作りました（${song.measures}小節・コードもファイルから）` : `「${song.title}」にメロディを付けました（${song.measures}小節${r.melodyBars.length > song.measures ? "・リピートは1コーラスにまとめました" : ""}）`)
+              + (r.shortBars.length ? `／4拍になっていない小節：${r.shortBars.join("・")}（反復を展開した後の番号）` : ""));
+          } catch (err) { resolve(`「${file.name}」を読み込めませんでした：` + err.message); }
         };
         rd.readAsText(file);
+      });
+      const importMelodyFiles = async (files) => {
+        const msgs = [];
+        for (const f of files) msgs.push(await importMelodyFile(f));
+        setMelTick(t => t + 1);
+        setImportMsg(msgs.join("／"));
+        const cur = STANDARD_SONGS.find(sg => sg.title === currentSong.title);
+        if (cur && files.some(f => /\.(html?|json)$/i.test(f.name))) { setCurrentSong({ ...cur }); setMeasureCount(cur.measures); setChords([...cur.chords]); }
       };
       // 読み込んだメロディを消す（title を省くと今の曲）。新しく作った曲は曲ごと消し、プリセットはコードを元に戻す
       const [melListOpen, setMelListOpen] = useState(false);
@@ -6505,9 +6558,9 @@
               </button>
 
               <label className="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-600 font-bold text-xs rounded-xl transition border border-slate-200 shadow-sm cursor-pointer"
-                title="MusicXML（.musicxml / .xml）のメロディを読み込みます。小節数が同じなら今の曲のテーマに、違えば読み込んだコードで新しい曲を作ります">
+                title="MusicXML（.musicxml / .xml）のメロディを読み込みます（複数まとめて選べます）。前に「メロディ込みで保存」したアプリのファイル（.html）を選ぶと、その中のメロディをすべて取り込みます">
                 ♪ メロディを読み込む
-                <input type="file" accept=".musicxml,.xml,application/xml,text/xml" className="hidden" onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) importMelodyFile(f); e.target.value = ""; }} />
+                <input type="file" multiple accept=".musicxml,.xml,application/xml,text/xml,.html,.htm,text/html,.json,application/json" className="hidden" onChange={(e) => { const fs = e.target.files ? [...e.target.files] : []; if (fs.length) importMelodyFiles(fs); e.target.value = ""; }} />
               </label>
               {currentSong.userMelody && (
                 <button onClick={removeUserMelody} className="px-2 py-1.5 bg-white hover:bg-slate-50 text-slate-500 font-bold text-[11px] rounded-xl border border-slate-200 shadow-sm">
@@ -6517,7 +6570,7 @@
               <button onClick={() => setMelListOpen(o => !o)} className="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-600 font-bold text-xs rounded-xl border border-slate-200 shadow-sm">
                 ☰ 読み込んだ曲
               </button>
-              <button onClick={() => { try { const n = exportAppWithMelodies(); setImportMsg(`メロディ ${n} 曲を書き込んだファイルを保存しました。次からはこのファイルを開けば、読み込みなしでテーマが出ます`); } catch (e) { setImportMsg("保存できませんでした：" + e.message); } }}
+              <button onClick={() => { try { const n = exportAppWithMelodies(); setImportMsg(`メロディ ${n} 曲を書き込んだ index.html を保存しました。置いてある index.html をこのファイルで差し替えてください`); } catch (e) { setImportMsg("保存できませんでした：" + e.message); } }}
                 title="読み込んだメロディをすべてこのアプリのファイルに書き込んで保存します（次からファイル選択なしで使えます）"
                 className="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-600 font-bold text-xs rounded-xl border border-slate-200 shadow-sm">
                 ⬇ メロディ込みで保存
@@ -6528,8 +6581,19 @@
                 const items = Object.entries(um).filter(([t, v]) => v && v.melodyBars);
                 return (
                   <div className="w-full flex flex-col gap-1.5 bg-white p-3 rounded-xl border border-slate-200 shadow-sm text-xs">
-                    <div className="font-bold text-slate-700">読み込んだメロディ（{items.length}曲）</div>
-                    {!items.length && <div className="text-slate-500">まだありません。「♪ メロディを読み込む」から .musicxml を選んでください。</div>}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="font-bold text-slate-700">読み込んだメロディ（{items.length}曲）</div>
+                      <span className="flex-1" />
+                      <button onClick={() => { try { const r = exportMelodiesFile(); setImportMsg(`メロディ ${r.n} 曲を ${r.name} に書き出しました。別の端末で「⇧ 取り込む」から選んでください`); } catch (e) { setImportMsg("書き出せませんでした：" + e.message); } }}
+                        title="この端末のメロディを小さなファイル（.json）に書き出します。iCloud Drive・Google ドライブ・AirDrop などで別の端末へ"
+                        className="px-2 py-1 bg-white text-amber-600 font-bold rounded-lg border border-slate-200">⇩ 書き出す（別の端末へ）</button>
+                      <label title="書き出した .json、または「メロディ込みで保存」した .html（ベース版のものも可）からメロディを取り込みます。同じ曲名は上書き"
+                        className="px-2 py-1 bg-white text-amber-600 font-bold rounded-lg border border-slate-200 cursor-pointer">
+                        ⇧ 取り込む
+                        <input type="file" accept=".json,application/json,.html,text/html" className="hidden" onChange={(e) => { const fs = e.target.files ? [...e.target.files] : []; if (fs.length) { importMelodyFiles(fs); setMelListOpen(true); } e.target.value = ""; }} />
+                      </label>
+                    </div>
+                    {!items.length && <div className="text-slate-500">まだありません。「♪ メロディを読み込む」から .musicxml、または前に保存したアプリのファイル（.html）を選んでください。</div>}
                     {items.map(([t, v]) => (
                       <div key={t} className="flex items-center gap-2 border-t border-slate-100 pt-1.5">
                         <span className={"font-bold " + (t === currentSong.title ? "text-amber-600" : "text-slate-700")}>{t}</span>
@@ -6545,7 +6609,7 @@
                         )}
                       </div>
                     ))}
-                    <div className="text-[11px] text-slate-400">ファイルに書き込んだ曲を消したときは、もう一度「⬇ メロディ込みで保存」をするとファイルからも消えます。</div>
+                    <div className="text-[11px] text-slate-400">ファイルに書き込んだ曲を消したときは、もう一度「⬇ メロディ込みで保存」をするとファイルからも消えます。別の端末とそろえるときは「⇩ 書き出す」→ 向こうで「⇧ 取り込む」。</div>
                   </div>
                 );
               })()}
