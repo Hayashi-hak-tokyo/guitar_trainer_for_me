@@ -1737,12 +1737,12 @@
         ]
       },
       {
-        title: "All the Things You Are", key: "Ab", measures: 36,   // A(8)–A'(8)–B(8)–A''(12)
+        title: "All the Things You Are", key: "Ab", measures: 32,   // 手元のリードシートのコード（A–B–C–D の32小節）
         chords: [
-          "Fm7", "Bbm7", "Eb7", "Abmaj7", "Dbmaj7", "Dm7 G7", "Cmaj7", "Cmaj7",
-          "Cm7", "Fm7", "Bb7", "Ebmaj7", "Abmaj7", "Am7 D7", "Gmaj7", "Gmaj7",
-          "Am7", "D7", "Gmaj7", "Gmaj7", "F#m7b5", "B7", "Emaj7", "C7#5",
-          "Fm7", "Bbm7", "Eb7", "Abmaj7", "Dbmaj7", "Dbm7", "Cm7", "Bdim7", "Bbm7", "Eb7", "Abmaj7", "Gm7b5 C7"
+          "Fm7", "Bbm7", "Eb7", "Abmaj7", "Db7", "Dm7b5 G7b9", "Cmaj7", "Cmaj7",
+          "Cm7", "Fm7", "Bb7", "Ebmaj7", "Ab7", "Am7b5 D7b9", "Gmaj7", "Gmaj7",
+          "Am7", "D7 Gmaj7", "Gmaj7", "C7b13", "F#m7b5", "B7", "Emaj7", "Emaj7",
+          "Fm7", "Bbm7", "Eb7", "Abmaj7", "Db7", "Dbm7 Cm7", "Dbm7 Bdim7", "Bbm7 Eb7"
         ]
       },
       {
@@ -4026,9 +4026,9 @@
     const BEATS_OF = { "8": .5, "4": 1, "4.": 1.5, "2": 2, "2.": 3, "2..": 3.5, "2.5": 2.5, "1": 4, "16": .25, "trip8": 1/3, "trip16": 1/6,
       "z8": .5, "z4": 1, "z2": 2, "z1": 4, "z16": .25 };
     const LAGE_DENSITY = {
-      low:  { long: .35, head: .12, other: 0,   run2: .2,  run3: .05 },
-      mid:  { long: .7,  head: .35, other: .06, run2: .35, run3: .15 },
-      high: { long: .9,  head: .6,  other: .15, run2: .45, run3: .25 }
+      low:  { long: .2,  head: .06, other: 0,   run2: .1,  run3: 0 },
+      mid:  { long: .28, head: .1,  other: 0,   run2: .15, run3: .03 },
+      high: { long: .65, head: .35, other: .06, run2: .3,  run3: .12 }
     };
     // セル1つ分の和音プラン（音のインデックス → { notes, style, group }）
     const planLageVoicings = (cell, chord1, chord2, root1, root2, density) => {
@@ -4638,13 +4638,474 @@
       return { bars, tabs, infos };
     };
 
+    // テーマ演奏（ジム・ホール／ラーゲ・ルンド風）：曲のメロディを一番上に置き、
+    //  ・長い音と小節の頭にだけ薄く和音（短い音の和音は外して単音に）
+    //  ・メロディが休んでいる間（1.5拍以上）に、選んでいるモードのフレーズの断片をフィルとして入れる（次のメロディ音へ向かう）
+    const themeArrange = (melodyBars, chordList, modeId, simple = false) => {
+      if (simple) {
+        // シンプル：メロディだけ（和音・装飾・ダブルストップ・フィルなし）
+        const b0 = arrangeChordMelody(melodyBars, chordList, 1);
+        const bars = b0.bars.map(b => b.map(e => Array.isArray(e[1]) ? (e[2] ? [e[0], Math.max(...e[1]), e[2]] : [e[0], Math.max(...e[1])]) : [...e]));
+        const tabs = b0.tabs.map(t => t.map(x => x ? [x[0]] : x));
+        return { bars, tabs, infos: b0.infos.map(i => i.map(() => null)) };
+      }
+      const base = arrangeChordMelody(melodyBars, chordList, 2);   // シェル＋ガイドトーン（薄い和音）を土台に
+      const bars = base.bars.map(b => b.map(e => [...e])), tabs = base.tabs.map(t => t.map(x => x ? x.map(y => [...y]) : x)), infos = base.infos.map(i => [...i]);
+      const modeObj = modeId && modeId !== "ALL" ? MODES.find(m => m.id === modeId) : null;
+      const modeName = modeObj ? modeObj.label : "All Mix";
+      // 1) 和音は2割以下に（伴奏がいるので、ほとんど単音のメロディ。1拍未満の音には付けない）
+      bars.forEach((bar, bi) => bar.forEach((ev, k) => {
+        if (!Array.isArray(ev[1])) return;
+        const b = BEATS_OF[ev[0]] || .5;
+        if (b < 1 || Math.random() >= .18) {
+          bar[k] = ev[2] ? [ev[0], Math.max(...ev[1]), ev[2]] : [ev[0], Math.max(...ev[1])];
+          if (tabs[bi][k]) tabs[bi][k] = [tabs[bi][k][0]];
+          infos[bi][k] = null;
+        }
+      }));
+      // 1.5) シンプルなメロディに装飾（1拍以上の単音の約35%）：
+      //  半音下からのアプローチ／上下からの挟み込み（エンクロージャー）／ターン（上の隣の音を経由）／3連の上下の隣の音
+      {
+        const NM = { .5: "8", 1: "4", 1.5: "4.", 2: "2", 2.5: "2.5", 3: "2.", 3.5: "2..", 4: "1" };
+        const SCALE = { maj: [0, 2, 4, 5, 7, 9, 11], dom: [0, 2, 4, 5, 7, 9, 10], min: [0, 2, 3, 5, 7, 9, 10], hdim: [0, 1, 3, 5, 6, 8, 10], dim: [0, 2, 3, 5, 6, 8, 9, 11] };
+        let og = 0;
+        bars.forEach((bar, bi) => {
+          let bt = 0;
+          const tiedIn0 = bi > 0 && bars[bi - 1].length && String(bars[bi - 1][bars[bi - 1].length - 1][2] || "").includes("-");
+          const out = [], otab = [], oinf = [];
+          bar.forEach((ev, k) => {
+            const isRest = String(ev[0]).startsWith("z"), d = BEATS_OF[String(ev[0]).replace(/^z/, "")] || 0;
+            const st = bt; bt += d;
+            const tiedIn = k === 0 ? tiedIn0 : String(bar[k - 1][2] || "").includes("-");
+            if (isRest || Array.isArray(ev[1]) || d < 1 - 1e-6 || tiedIn || Math.abs(st - Math.round(st * 2) / 2) > 1e-6 || Math.random() >= .35) {
+              out.push(ev); otab.push(tabs[bi][k]); oinf.push(infos[bi][k]); return;
+            }
+            const wm = ev[1];                                    // 記譜の高さ（実音+12）
+            const chName = cmChordAt(chordList[bi], st), ch = parseChord(chName);
+            const sc = (SCALE[chordQuality(chName)] || SCALE.maj).map(x => (x + ch.rootPc) % 12);
+            const upper = [1, 2].map(x => wm + x).find(x => sc.includes(((x - 12) % 12 + 12) % 12)) ?? wm + 2;
+            const lower = wm - 1;
+            const kinds = d >= 1.5 ? ["approach", "enclosure", "turn", "trip"] : ["approach", "approach", "trip"];
+            const kind = kinds[Math.floor(Math.random() * kinds.length)];
+            let pre, preDur, label;
+            if (kind === "approach") { pre = [lower]; preDur = ["8"]; label = "半音下からアプローチ"; }
+            else if (kind === "enclosure") { pre = [upper, lower]; preDur = ["8", "8"]; label = "上下から挟み込み（エンクロージャー）"; }
+            else if (kind === "turn") { pre = [wm, upper]; preDur = ["8", "8"]; label = "ターン（上の隣の音を経由）"; }
+            else { pre = [upper, wm, lower]; preDur = ["trip8", "trip8", "trip8"]; label = "3連で上下の隣の音を回る"; }
+            const used = preDur.reduce((a, x) => a + BEATS_OF[x], 0);
+            const rest = Math.round((d - used) * 2) / 2;
+            if (!NM[rest] || pre.some(m => m - 12 < 52 || m - 12 > 81)) { out.push(ev); otab.push(tabs[bi][k]); oinf.push(infos[bi][k]); return; }
+            // 運指：メロディ音の位置の近くで
+            const base = tabs[bi][k] && tabs[bi][k][0] ? { f: tabs[bi][k][0][1], s: tabs[bi][k][0][0] } : { f: 7, s: 1 };
+            const fgOf = (m) => cmFingerings([m - 12]).sort((a, b2) => (Math.abs(a.tab[0][1] - base.f) + Math.abs(a.tab[0][0] - base.s) * .8) - (Math.abs(b2.tab[0][1] - base.f) + Math.abs(b2.tab[0][0] - base.s) * .8))[0];
+            const fgs = pre.map(fgOf);
+            if (fgs.some(f => !f)) { out.push(ev); otab.push(tabs[bi][k]); oinf.push(infos[bi][k]); return; }
+            og++;
+            pre.forEach((m, i) => { out.push([preDur[i], m]); otab.push(fgs[i].tab.map(y => [...y])); oinf.push(i === 0 ? { style: "メロディの装飾", runName: label, group: "orn" + og } : null); });
+            out.push(ev[2] ? [NM[rest], wm, ev[2]] : [NM[rest], wm]); otab.push(tabs[bi][k]); oinf.push(infos[bi][k]);
+          });
+          bars[bi] = out; tabs[bi] = otab; infos[bi] = oinf;
+        });
+      }
+      // 1.7) ダブルストップ（ジム・ホール／ラーゲ風）：メロディの下にスケールの3度か6度を重ねる
+      //  ・1拍以上の音（約18%）に1つ
+      //  ・音階で動く短い音が2〜4個続くところ（約14%）は、同じ音程のまま平行に動かす
+      {
+        const SCALE = { maj: [0, 2, 4, 5, 7, 9, 11], dom: [0, 2, 4, 5, 7, 9, 10], min: [0, 2, 3, 5, 7, 9, 10], hdim: [0, 1, 3, 5, 6, 8, 10], dim: [0, 2, 3, 5, 6, 8, 9, 11] };
+        let dg = 0;
+        const under = (wm, chName, kind) => {
+          const ch = parseChord(chName), sc = (SCALE[chordQuality(chName)] || SCALE.maj).map(x => (x + ch.rootPc) % 12);
+          const cands = kind === "3" ? [3, 4] : [8, 9];
+          const ok = cands.map(iv => wm - iv).filter(x => sc.includes(((x - 12) % 12 + 12) % 12));
+          return ok.length ? ok[0] : null;
+        };
+        const fingerDyad = (hi, lo, near) => {
+          const fs = cmFingerings([hi - 12, lo - 12]).filter(f => f.tab.length === 2);
+          if (!fs.length) return null;
+          const top = (f) => f.tab[0];
+          return fs.sort((a, b2) => (Math.abs(top(a)[1] - near.f) + Math.abs(top(a)[0] - near.s)) - (Math.abs(top(b2)[1] - near.f) + Math.abs(top(b2)[0] - near.s)))[0];
+        };
+        bars.forEach((bar, bi) => {
+          let bt = 0;
+          const starts = bar.map(ev => { const s0 = bt; bt += BEATS_OF[String(ev[0]).replace(/^z/, "")] || 0; return s0; });
+          const single = (k) => k < bar.length && !String(bar[k][0]).startsWith("z") && !Array.isArray(bar[k][1]) && !(infos[bi][k] && infos[bi][k].style === "メロディの装飾");
+          for (let k = 0; k < bar.length; k++) {
+            if (!single(k)) continue;
+            const d = BEATS_OF[bar[k][0]] || 0;
+            // 平行の3度・6度：音階で動く短い音の並び
+            let j = k; while (j + 1 < bar.length && single(j + 1) && (BEATS_OF[bar[j + 1][0]] || 0) <= 1 && Math.abs(bar[j + 1][1] - bar[j][1]) <= 2 && bar[j + 1][1] !== bar[j][1]
+              && cmChordAt(chordList[bi], starts[j + 1]) === cmChordAt(chordList[bi], starts[k])) j++;
+            const runLen = j - k + 1;
+            const doRun = runLen >= 2 && d <= 1 && Math.random() < .14;
+            const doOne = !doRun && d >= 1 - 1e-6 && Math.random() < .18;
+            if (!doRun && !doOne) { continue; }
+            const kind = Math.random() < .55 ? "3" : "6";
+            const idxs = doRun ? Array.from({ length: Math.min(4, runLen) }, (_, i) => k + i) : [k];
+            const made = [];
+            let near = tabs[bi][k] && tabs[bi][k][0] ? { f: tabs[bi][k][0][1], s: tabs[bi][k][0][0] } : { f: 7, s: 1 };
+            for (const q of idxs) {
+              const hi = bar[q][1], lo = under(hi, cmChordAt(chordList[bi], starts[q]), kind);
+              const fg = lo != null && lo - 12 >= 47 ? fingerDyad(hi, lo, near) : null;
+              if (!fg) break;
+              made.push({ q, hi, lo, tab: fg.tab });
+              near = { f: fg.tab[0][1], s: fg.tab[0][0] };
+            }
+            if (made.length !== idxs.length) { k = j; continue; }
+            dg++;
+            made.forEach((m, i) => {
+              const ev = bar[m.q];
+              bar[m.q] = ev[2] ? [ev[0], [m.hi, m.lo], ev[2]] : [ev[0], [m.hi, m.lo], ""];
+              tabs[bi][m.q] = m.tab.map(t => [...t]);
+              infos[bi][m.q] = { style: `ダブルストップ（${kind === "3" ? "3度" : "6度"}）`, runName: doRun ? `メロディと平行に${kind === "3" ? "3度" : "6度"}で動かす` : `メロディの下に${kind === "3" ? "3度" : "6度"}を重ねる`, group: "ds" + dg };
+            });
+            k = j;
+          }
+        });
+      }
+      // 2) メロディの休みにモードのフィル
+      // フィルは控えめに：16分・付点8分を含まないフレーズだけ、1小節おき以上あけて、音は5つまで
+      const pool = PHRASE_DICTIONARY.filter(c => !c.span2 && !c.multi && c.d && !c.d.some(Array.isArray) && !c.p.some(x => /^z?16$|^8\.$|trip16/.test(x)) && (!modeObj || !modeObj.match || modeObj.match(c)));
+      let lastFillBar = -9;
+      const nextMelodyMidi = (bi, k) => {
+        for (let b = bi; b < bars.length; b++) for (let j = (b === bi ? k : 0); j < bars[b].length; j++) {
+          const v = bars[b][j][1]; if (v) return (Array.isArray(v) ? Math.max(...v) : v) - 12;
+        }
+        return null;
+      };
+      let groupNo = 0;
+      bars.forEach((bar, bi) => {
+        let bt = 0;
+        const starts = bar.map(ev => { const s0 = bt; bt += BEATS_OF[String(ev[0]).replace(/^z/, "")] || 0; return s0; });
+        const tiedIn = bi > 0 && bars[bi - 1].length && String(bars[bi - 1][bars[bi - 1].length - 1][2] || "").includes("-");
+        for (let k = 0; k < bar.length; k++) {
+          const isRest = String(bar[k][0]).startsWith("z");
+          // 2拍以上伸ばす音：頭の1拍だけ弾いて、残りをフィルにする（ジム・ホールのように伸ばしている間に動く）
+          const evDur = BEATS_OF[String(bar[k][0]).replace(/^z/, "")] || 0;
+          if (bi - lastFillBar < 2) break;
+          const longNote = !isRest && evDur >= 2 - 1e-6 && !String(bar[k][2] || "").includes("-") && !(k === 0 && tiedIn) && Math.random() < .4;
+          if (!isRest && !longNote) continue;
+          let j = k; while (isRest && j < bar.length && String(bar[j][0]).startsWith("z")) j++;
+          const g0 = longNote ? starts[k] + 1 : starts[k], g1 = longNote ? starts[k] + evDur : (j < bar.length ? starts[j] : 4);
+          if (longNote) j = k + 1;
+          if (g1 - g0 < (longNote ? 1 : 1.5) - 1e-6) { k = j - 1; continue; }
+          const w0 = longNote ? g0 : g0 + .5;
+          const chordName = cmChordAt(chordList[bi], g0), ch = parseChord(chordName);
+          const q = chordQuality(chordName);
+          const cands = pool.filter(c => (c.q || []).includes(q)).map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, 40).map(x => x[1]);
+          const target = nextMelodyMidi(bi, j);
+          let made = null;
+          for (const c of cands) {
+            // セルの中で [g0+0.5, g1) に入る音（3連符を含む窓は使わない）
+            let cb = 0, ni = 0; const pick = [];
+            let bad = false;
+            c.p.forEach(dt => {
+              const b = BEATS_OF[String(dt).replace(/^z/, "")] || 0;
+              if (!String(dt).startsWith("z")) {
+                if (cb >= w0 - 1e-6 && cb < g1 - 1e-6) { if (String(dt).startsWith("trip")) bad = true; pick.push({ beat: cb, dur: b, d: c.d[ni] }); }
+                ni++;
+              }
+              cb += b;
+            });
+            if (bad || pick.length < 2 || pick.length > 5) continue;
+            const degs = getChordDegrees(ch);
+            const offs = pick.map(x => degs[x.d]);
+            if (offs.some(o => o === undefined)) continue;
+            // 最後の音が次のメロディ音の近く（7半音以内）、全体が 52〜79 に入るオクターブ
+            let best = null;
+            for (let o = 3; o <= 6; o++) {
+              const r = 12 * (o + 1) + ch.rootPc;
+              const ms = offs.map(x => r + x);
+              if (Math.min(...ms) < 52 || Math.max(...ms) > 79) continue;
+              const dist = target != null ? Math.abs(ms[ms.length - 1] - target) : 0;
+              if (target != null && (dist > 7 || dist === 0)) continue;
+              if (!best || dist < best.dist) best = { ms, dist };
+            }
+            if (!best) continue;
+            made = pick.map((x, i) => ({ ...x, midi: best.ms[i] }));
+            break;
+          }
+          if (!made) { k = j - 1; continue; }
+          // 窓の中を作り直す：休符→フィルの音（最後の音は窓の終わりで切る）
+          const BEATS_TO = { .25: "16", .5: "8", .75: "8.", 1: "4", 1.5: "4.", 2: "2", 3: "2." };
+          const RESTS_TO = { .25: ["z16"], .5: ["z8"], .75: ["z8", "z16"], 1: ["z4"], 1.25: ["z4", "z16"], 1.5: ["z4", "z8"], 2: ["z2"], 2.5: ["z2", "z8"], 3: ["z2", "z4"] };
+          const evs = [], tb = [], inf = [];
+          let cur = g0, ok = true;
+          // 運指：直前の音のフレット位置から近い弦・フレットを選ぶ（手の位置を保つ）
+          let pc = null;
+          for (let q2 = (longNote ? k : k - 1); q2 >= 0 && pc === null; q2--) { const t = tabs[bi][q2]; if (t && t.length) pc = { f: t[0][1], s: t[0][0] }; }
+          if (pc === null) pc = { f: 7, s: 2 };
+          groupNo++;
+          made.forEach((x, i) => {
+            const gap = Math.round((x.beat - cur) * 4) / 4;
+            if (gap > 0) { const rr = RESTS_TO[gap]; if (!rr) { ok = false; return; } rr.forEach(z => { evs.push([z, 0]); tb.push(null); inf.push(null); }); }
+            const end = i + 1 < made.length ? made[i + 1].beat : g1;
+            const len = Math.round(Math.min(x.dur, end - x.beat) * 4) / 4;
+            const dn = BEATS_TO[len]; if (!dn) { ok = false; return; }
+            const fgs = cmFingerings([x.midi]);
+            const fg = fgs.slice().sort((a, b2) => (Math.abs(a.tab[0][1] - pc.f) + Math.abs(a.tab[0][0] - pc.s) * .6 + (a.tab[0][1] === 0 ? 2 : 0)) - (Math.abs(b2.tab[0][1] - pc.f) + Math.abs(b2.tab[0][0] - pc.s) * .6 + (b2.tab[0][1] === 0 ? 2 : 0)))[0];
+            if (fg) pc = { f: fg.tab[0][1], s: fg.tab[0][0] };
+            evs.push([dn, x.midi + 12]); tb.push(fg ? fg.tab.map(y => [...y]) : null);
+            inf.push(i === 0 ? { style: `${modeName}のフレーズ`, runName: "テーマの合間のフィル（次のメロディ音へ）", group: "tf" + groupNo } : null);
+            cur = x.beat + len;
+          });
+          const tail = Math.round((g1 - cur) * 4) / 4;
+          if (ok && tail > 0) { const rr = RESTS_TO[tail]; if (rr) rr.forEach(z => { evs.push([z, 0]); tb.push(null); inf.push(null); }); else ok = false; }
+          if (!ok || evs.some(e => !e[0]) || !tb.every((t, i) => evs[i][0].startsWith("z") || t)) { k = j - 1; continue; }
+          if (longNote) {
+            const head = [...bar[k]]; head[0] = "4";
+            evs.unshift(head); tb.unshift(tabs[bi][k]); inf.unshift(infos[bi][k]);
+          }
+          bar.splice(k, j - k, ...evs); tabs[bi].splice(k, j - k, ...tb); infos[bi].splice(k, j - k, ...inf);
+          starts.splice(k, j - k, ...evs.map(() => 0));
+          lastFillBar = bi;
+          break;   // 1小節に1回まで
+        }
+      });
+      return { bars, tabs, infos };
+    };
+
+    // ── 自分で用意したメロディ（MusicXML）を読み込む ──
+    // 音符・休符・タイ・コード（harmony）を読み、8分音符の格子にそろえる（3連符などは近い8分の位置に寄せる）。
+    // 曲の小節数が同じなら今の曲にメロディを付け、違えば読み込んだコードで新しい曲を作る。どちらもこのブラウザに保存する
+    const FIFTHS_KEY = { "-6": "Gb", "-5": "Db", "-4": "Ab", "-3": "Eb", "-2": "Bb", "-1": "F", "0": "C", "1": "G", "2": "D", "3": "A", "4": "E", "5": "B", "6": "F#" };
+    const XML_KIND = { "major-seventh": "maj7", "minor-seventh": "m7", "dominant": "7", "half-diminished": "m7b5", "diminished-seventh": "dim7",
+      "minor": "m", "major": "", "major-sixth": "6", "minor-sixth": "m6", "augmented-seventh": "7#5", "dominant-ninth": "9", "minor-ninth": "m9",
+      "major-ninth": "maj9", "suspended-fourth": "7sus4", "minor-major": "mMaj7", "diminished": "dim", "augmented": "+" };
+    const XML_TEXT = { "-7b5": "m7b5", "ø": "m7b5", "-7": "m7", "-": "m", "maj7": "maj7", "^7": "maj7", "7": "7", "7b9": "7b9", "7#9": "7#9", "7b13": "7b13",
+      "+7": "7#5", "7#5": "7#5", "7alt": "7alt", "6": "6", "-6": "m6", "o7": "dim7", "dim7": "dim7", "9": "9", "-9": "m9", "13": "13", "7#11": "7#11", "maj7#11": "maj7#11" };
+    const parseMusicXML = (text) => {
+      const doc = new DOMParser().parseFromString(text, "application/xml");
+      if (doc.querySelector("parsererror")) throw new Error("MusicXMLとして読めませんでした");
+      const part = doc.querySelector("part");
+      if (!part) throw new Error("パートが見つかりません");
+      const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      let divisions = 1, fifths = 0;
+      const measures = [];
+      let endingNow = null;
+      [...part.querySelectorAll(":scope > measure")].forEach(mEl => {
+        // 反復記号と1番・2番カッコ
+        let fwd = false, bwd = false, ending = endingNow, endAfter = false;
+        if (mEl.querySelector("repeat[direction=forward]")) fwd = true;
+        if (mEl.querySelector("repeat[direction=backward]")) bwd = true;
+        // カッコは小節線の中に書くのが正式だが、小節の直下に書かれたファイルもあるので両方読む
+        mEl.querySelectorAll("ending").forEach(en => {
+          const tp = en.getAttribute("type");
+          if (tp === "start") { ending = en.getAttribute("number") || "1"; endingNow = ending; }
+          else { ending = ending || en.getAttribute("number"); endAfter = true; }
+        });
+        const dv = mEl.querySelector("attributes > divisions"); if (dv) divisions = Number(dv.textContent) || 1;
+        const fx = mEl.querySelector("attributes > key > fifths"); if (fx) fifths = Number(fx.textContent) || 0;
+        let pos = 0;
+        const notes = [], harms = [];
+        [...mEl.children].forEach(el => {
+          if (el.tagName === "harmony") {
+            const step = el.querySelector("root > root-step")?.textContent || "C";
+            const alt = Number(el.querySelector("root > root-alter")?.textContent || 0);
+            const kindEl = el.querySelector("kind");
+            const txt = kindEl?.getAttribute("text");
+            const kind = (txt != null && XML_TEXT[txt] !== undefined) ? XML_TEXT[txt] : (XML_KIND[kindEl?.textContent] ?? "7");
+            harms.push({ beat: pos / divisions, name: step + (alt < 0 ? "b" : alt > 0 ? "#" : "") + kind });
+          } else if (el.tagName === "backup") pos -= Number(el.querySelector("duration")?.textContent || 0);
+          else if (el.tagName === "forward") pos += Number(el.querySelector("duration")?.textContent || 0);
+          else if (el.tagName === "note") {
+            if (el.querySelector("chord")) return;                 // 和音の下の音は使わない（一番上＝最初の音だけ）
+            const voice = el.querySelector("voice")?.textContent; if (voice && voice !== "1") { return; }
+            const dur = Number(el.querySelector("duration")?.textContent || 0);
+            if (el.querySelector("grace")) return;
+            const isRest = !!el.querySelector("rest");
+            let midi = null;
+            if (!isRest) {
+              const st = el.querySelector("pitch > step")?.textContent, oc = Number(el.querySelector("pitch > octave")?.textContent);
+              const al = Number(el.querySelector("pitch > alter")?.textContent || 0);
+              midi = 12 * (oc + 1) + STEP[st] + al;
+            }
+            const tieStart = [...el.querySelectorAll("tie")].some(t => t.getAttribute("type") === "start");
+            notes.push({ beat: pos / divisions, len: dur / divisions, midi, tieStart });
+            pos += dur;
+          }
+        });
+        measures.push({ implicit: mEl.getAttribute("implicit") === "yes", notes, harms, total: pos / divisions, fwd, bwd, ending });
+        if (endAfter) endingNow = null;
+      });
+      // 反復を展開（1番カッコ→頭に戻る→2番カッコ）
+      const expanded = [];
+      {
+        let i = 0, pass = 1, repStart = 0, guard = 0;
+        const doneBack = new Set();
+        let lastBack = -1;
+        while (i < measures.length && guard++ < 2000) {
+          const m = measures[i];
+          if (m.fwd && pass === 1) repStart = i;
+          if (pass === 2 && i > lastBack && !m.ending) pass = 1;
+          const inc = !m.ending || String(m.ending).split(/[ ,]+/).includes(String(pass));
+          if (inc) expanded.push(m);
+          if (m.bwd && inc && !doneBack.has(i)) { doneBack.add(i); lastBack = i; pass = 2; i = repStart; continue; }
+          i++;
+        }
+      }
+      // 弱起（最初の不完全小節）は外す
+      const body = expanded.filter((m, i) => !(i === 0 && (m.implicit || m.total < 4 - 1e-6)));
+      const shortBars = body.map((m, i) => (Math.abs(m.total - 4) > 1e-6 && m.notes.length) ? i + 1 : null).filter(Boolean);
+      // 8分の格子にそろえて、使える音価に分ける
+      const PIECES = [[4, "1"], [3, "2."], [2, "2"], [1.5, "4."], [1, "4"], [.5, "8"]];
+      const RESTP = [[4, "z1"], [2, "z2"], [1, "z4"], [.5, "z8"]];
+      const melodyBars = body.map(m => {
+        const evs = [];
+        const sounding = m.notes.filter(n => n.midi !== null);
+        const onsets = sounding.map(n => ({ ...n, q: Math.min(3.5, Math.round(n.beat * 2) / 2) }));
+        const uniq = []; onsets.forEach(n => { if (!uniq.length || uniq[uniq.length - 1].q !== n.q) uniq.push(n); });
+        let cur = 0;
+        const pushRest = (len) => { let r = len; RESTP.forEach(([b, z]) => { while (r >= b - 1e-6) { evs.push([z]); r -= b; } }); };
+        const pushNote = (len, midi, tieOut) => {
+          let r = len; const parts = [];
+          PIECES.forEach(([b, d]) => { while (r >= b - 1e-6) { parts.push(d); r -= b; } });
+          parts.forEach((d, k) => { const last = k === parts.length - 1; const fl = (!last || tieOut) ? "-" : ""; evs.push(fl ? [d, midi, fl] : [d, midi]); });
+        };
+        uniq.forEach((n, k) => {
+          if (n.q > cur) pushRest(n.q - cur);
+          const end = k + 1 < uniq.length ? uniq[k + 1].q : Math.min(4, Math.max(n.q + .5, Math.round((n.beat + n.len) * 2) / 2));
+          pushNote(Math.max(.5, end - n.q), n.midi, n.tieStart && end >= 4 - 1e-6);
+          cur = n.q + Math.max(.5, end - n.q);
+        });
+        if (cur < 4) pushRest(4 - cur);
+        return evs;
+      });
+      // コード（1小節に2つまで。前の小節から続くときは前のコード）
+      let lastChord = "C";
+      const chords = body.map(m => {
+        const hs = m.harms.filter((h, i, a) => i === 0 || h.name !== a[i - 1].name);
+        if (!hs.length) return lastChord;
+        const names = hs.slice(0, 2).map(h => h.name);
+        lastChord = names[names.length - 1];
+        return names.join(" ");
+      });
+      // ギターで弾きやすい高さに（既存のテーマと同じく、メロディの中心が1・2弦あたりに来るようにオクターブを合わせる）
+      const all = melodyBars.flat().filter(e => e.length > 1).map(e => e[1]).sort((x, y) => x - y);
+      if (all.length) {
+        const med = all[Math.floor(all.length / 2)];
+        const shift = med < 64 ? 12 * Math.ceil((64 - med) / 12) : (med > 79 ? -12 * Math.ceil((med - 79) / 12) : 0);
+        if (shift) melodyBars.forEach(bar => bar.forEach(e => { if (e.length > 1) e[1] += shift; }));
+      }
+      const title = doc.querySelector("work > work-title")?.textContent?.trim() || doc.querySelector("movement-title")?.textContent?.trim() || "読み込んだ曲";
+      return { title, key: FIFTHS_KEY[String(fifths)] || "C", melodyBars, chords, shortBars };
+    };
+    // 保存してあるメロディを曲に付ける（起動時）
+    const USER_MELODY_KEY = "jgst_user_melodies_v1";
+    const loadUserMelodies = () => { try { return JSON.parse(localStorage.getItem(USER_MELODY_KEY) || "{}") || {}; } catch (e) { return {}; } };
+    const saveUserMelodies = (obj) => { try { localStorage.setItem(USER_MELODY_KEY, JSON.stringify(obj)); } catch (e) {} };
+    const applyUserMelodies = () => {
+      const um = loadUserMelodies();
+      // 新しい曲として保存したものが、同じ曲名・同じ小節数のプリセットに合うなら、プリセットに統合する
+      const nt = (t) => String(t || "").toLowerCase().replace(/（.*?）|\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
+      let changed = false;
+      Object.entries(um).forEach(([title, v]) => {
+        if (!v.chords) return;
+        const pre = STANDARD_SONGS.find(sg => !sg.isTranscription && !sg.userSong && sg.title !== title && nt(sg.title) === nt(title) && v.melodyBars && sg.measures === v.melodyBars.length);
+        if (pre) { um[pre.title] = { melodyBars: v.melodyBars }; delete um[title]; changed = true; }
+      });
+      if (changed) saveUserMelodies(um);
+      Object.entries(um).forEach(([title, v]) => {
+        let song = STANDARD_SONGS.find(sg => sg.title === title);
+        if (!song && v.chords) { song = { title, key: v.key || "C", measures: v.chords.length, chords: v.chords, userSong: true }; STANDARD_SONGS.push(song); }
+        if (song && !song.isTranscription && v.melodyBars && v.melodyBars.length === song.measures) { song.melodyBars = v.melodyBars; song.userMelody = true; }
+      });
+    };
+
+    applyUserMelodies();
+
+    // ── Googleドライブの共有フォルダから MusicXML を自動で読み込む ──
+    // フォルダは「リンクを知っている全員が閲覧可」にし、Google Cloud で作った API キー（Drive API を有効化）を使う。
+    // 曲名（ファイル内の曲名かファイル名）が同じ・小節数が同じプリセットにメロディを付け、合わなければ新しい曲を作る
+    const DRIVE_CFG_KEY = "jgst_drive_cfg_v1";
+    // 既定の設定（このファイルを開いた端末では、何も入れなくてもこのフォルダを読む）。画面で保存した設定があればそちらを使う
+    const DEFAULT_DRIVE_CFG = { folder: "https://drive.google.com/drive/folders/1q7EbIQoM4GQvCKf9ZNd7-_D--Mu9rAh0", apiKey: "AIzaSyDhT6hyS_1KeqDssFplos7zwc_yjBVcU9c" };
+    const loadDriveCfg = () => { try { const c = JSON.parse(localStorage.getItem(DRIVE_CFG_KEY) || "null"); return c || { ...DEFAULT_DRIVE_CFG }; } catch (e) { return { ...DEFAULT_DRIVE_CFG }; } };
+    const saveDriveCfg = (c) => { try { c ? localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(c)) : localStorage.removeItem(DRIVE_CFG_KEY); } catch (e) {} };
+    const driveFolderId = (url) => { const m = String(url || "").match(/folders\/([A-Za-z0-9_-]+)/) || String(url || "").match(/[?&]id=([A-Za-z0-9_-]+)/); return m ? m[1] : (/^[A-Za-z0-9_-]{15,}$/.test(String(url || "").trim()) ? String(url).trim() : null); };
+    const normTitle = (t) => String(t || "").toLowerCase().replace(/\.(musicxml|xml)$/, "").replace(/（.*?）|\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
+    // 読み込んだ結果を曲に付ける（preferSong：小節数が同じならこの曲に付ける）。保存もする。付けた曲を返す
+    const attachMelody = (r, preferSong, fileName, tag) => {
+      const um = loadUserMelodies();
+      const keys = [normTitle(r.title), normTitle(fileName)].filter(Boolean);
+      let song = preferSong && !preferSong.isTranscription && r.melodyBars.length === preferSong.measures ? STANDARD_SONGS.find(sg => sg.title === preferSong.title) || preferSong : null;
+      if (!song) song = STANDARD_SONGS.find(sg => !sg.isTranscription && !sg.userSong && sg.measures === r.melodyBars.length && keys.includes(normTitle(sg.title)));
+      if (song) {
+        song.melodyBars = r.melodyBars; song.userMelody = true;
+        um[song.title] = { melodyBars: r.melodyBars };
+      } else {
+        const title = r.title + `（${tag}）`;
+        song = STANDARD_SONGS.find(sg => sg.title === title);
+        if (!song) { song = { title, userSong: true }; STANDARD_SONGS.push(song); }
+        Object.assign(song, { key: r.key, measures: r.chords.length, chords: r.chords, melodyBars: r.melodyBars, userMelody: true });
+        um[title] = { melodyBars: r.melodyBars, chords: r.chords, key: r.key };
+      }
+      saveUserMelodies(um);
+      return song;
+    };
+    const syncDriveFolder = async (cfg) => {
+      const id = driveFolderId(cfg && cfg.folder);
+      if (!id || !cfg.apiKey) throw new Error("フォルダのリンクとAPIキーを入れてください");
+      const q = encodeURIComponent(`'${id}' in parents and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=200&key=${encodeURIComponent(cfg.apiKey)}`);
+      if (!res.ok) throw new Error(`フォルダを開けませんでした（${res.status}）。共有設定とAPIキーを確認してください`);
+      const files = ((await res.json()).files || []).filter(f => /\.(musicxml|xml)$/i.test(f.name));
+      const done = [], failed = [];
+      for (const f of files) {
+        try {
+          const fr = await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&key=${encodeURIComponent(cfg.apiKey)}`);
+          if (!fr.ok) throw new Error(String(fr.status));
+          const r = parseMusicXML(await fr.text());
+          done.push(attachMelody(r, null, f.name, "Drive").title);
+        } catch (e) { failed.push(f.name); }
+      }
+      return { done, failed, total: files.length };
+    };
+
     function App() {
       const [category, setCategory] = useState("ALL");
       const [borrowRhythm, setBorrowRhythm] = useState(true);  // Lv1でJazz Phraseのリズムを借りる
       const [useRests, setUseRests] = useState(true);          // Lv3・Lv4で休符・伸ばしを入れる
       const [lageDensity, setLageDensity] = useState("mid");   // Lv5の和音の量
       const [msFocus, setMsFocus] = useState("both");
-      const [choruses, setChoruses] = useState(1);              // 何コーラス生成するか（完コピ曲以外）          // Lv3+：MM・HMのどちらを中心にするか
+      const [choruses, setChoruses] = useState(1);
+      const [themeOn, setThemeOn] = useState(false);
+      const [importMsg, setImportMsg] = useState("");
+      const importMelodyFile = (file) => {
+        const rd = new FileReader();
+        rd.onload = () => {
+          try {
+            const r = parseMusicXML(String(rd.result));
+            const song = attachMelody(r, currentSong, file.name, "読み込み");
+            setImportMsg((song.userSong ? `新しい曲「${song.title}」を作りました（${r.melodyBars.length}小節・コードもファイルから）` : `「${song.title}」にメロディを付けました（${r.melodyBars.length}小節）`)
+              + (r.shortBars.length ? `／4拍になっていない小節：${r.shortBars.join("・")}（反復を展開した後の番号）` : ""));
+            setCurrentSong({ ...song }); setMeasureCount(song.measures); setChords([...song.chords]); setThemeOn(true);
+          } catch (err) { setImportMsg("読み込めませんでした：" + err.message); }
+        };
+        rd.readAsText(file);
+      };
+      // Googleドライブ連携
+      const [driveCfg, setDriveCfg] = useState(() => loadDriveCfg() || { folder: "", apiKey: "" });
+      const [driveOpen, setDriveOpen] = useState(false);
+      const [driveMsg, setDriveMsg] = useState("");
+      const runDriveSync = async (cfg) => {
+        setDriveMsg("Googleドライブを読み込み中…");
+        try {
+          const r = await syncDriveFolder(cfg);
+          setDriveMsg(`Googleドライブ：${r.done.length}/${r.total} 曲を読み込みました${r.done.length ? "（" + r.done.join("、") + "）" : ""}${r.failed.length ? "／読めなかったファイル：" + r.failed.join("、") : ""}`);
+          const cur = STANDARD_SONGS.find(sg => sg.title === currentSong.title);
+          if (cur) { setCurrentSong({ ...cur }); }
+        } catch (e) { setDriveMsg("Googleドライブ：" + e.message); }
+      };
+      useEffect(() => { const c = loadDriveCfg(); if (c && c.folder && c.apiKey) runDriveSync(c); }, []);   // 起動時に自動で読み込む
+      const removeUserMelody = () => {
+        const um = loadUserMelodies(); delete um[currentSong.title]; saveUserMelodies(um);
+        const song = STANDARD_SONGS.find(sg => sg.title === currentSong.title);
+        if (song) { delete song.melodyBars; delete song.userMelody; }
+        if (song && song.userSong) STANDARD_SONGS.splice(STANDARD_SONGS.indexOf(song), 1);
+        const next = song && !song.userSong ? { ...song } : STANDARD_SONGS[0];
+        setCurrentSong(next); setMeasureCount(next.measures); setChords([...next.chords]); setThemeOn(false);
+        setImportMsg("読み込んだメロディを消しました");
+      };            // テーマ演奏（メロディのある曲だけ）：テーマ→アドリブ→テーマ              // 何コーラス生成するか（完コピ曲以外）          // Lv3+：MM・HMのどちらを中心にするか
       const [showStaff, setShowStaff] = useState(false);   // 五線譜は初期状態で畳む（TAB主役）
       const [showDegrees, setShowDegrees] = useState(true);
       const [hideFrets, setHideFrets] = useState(false);   // TABを隠して先に音だけ聴く
@@ -4692,7 +5153,7 @@
 
       const baseChords = chords, baseMeasureCount = measureCount;
       const chorusCount = (song) => (choruses === 2 && (!song.isTranscription || song.isChordMelody)) ? 2 : 1;
-      const effMeasures = measureCount * ((choruses === 2 && !currentSong.isTranscription) ? 2 : 1);
+      const effMeasures = measureCount * (((choruses === 2 && !currentSong.isTranscription) ? 2 : 1) + (themeOn && currentSong.melodyBars && !currentSong.isTranscription && !(MODES.find(m => m.id === category && m.cm)) ? 2 : 0));
       const generateEtude = () => {
         // コードメロディの曲は、段階に合わせてその場で編曲し、完コピと同じ形で表示・再生する
         const songBase = currentSong;
@@ -4700,12 +5161,20 @@
         let cmData = null;
         const rep2 = (a) => (choruses === 2 && !songBase.isTranscription) ? [...a, ...a] : a;   // 2コーラス：テーマもコードも2回分
         if (cmMode && songBase.melodyBars && !songBase.isTranscription) cmData = arrangeChordMelody(rep2(songBase.melodyBars), rep2(songBase.chords), cmMode.cm);
+        if (!cmData && themeOn && songBase.melodyBars && !songBase.isTranscription) {
+          // テーマ → アドリブ（1〜2コーラス）→ テーマ。テーマは2回とも別に編曲（フィルが変わる）
+          const simple = themeOn === "simple";
+          const th = themeArrange(songBase.melodyBars, songBase.chords, category, simple), th2 = themeArrange(songBase.melodyBars, songBase.chords, category, simple);
+          const soloLen = songBase.chords.length * (choruses === 2 ? 2 : 1), gap = Array(soloLen).fill(null);
+          return generateFor({ ...songBase, themeLen: songBase.melodyBars.length, isChordMelody: true,
+            transcriptionBars: [...th.bars, ...gap, ...th2.bars], transcriptionTab: [...th.tabs, ...gap, ...th2.tabs], transcriptionInfo: [...th.infos, ...gap, ...th2.infos] });
+        }
         return generateFor(cmData ? { ...songBase, isTranscription: true, isChordMelody: true, noBacking: true, transcriptionBars: cmData.bars, transcriptionTab: cmData.tabs, transcriptionInfo: cmData.infos } : songBase);
       };
       const generateFor = (currentSong) => {
         // 2コーラス：コード進行を2回並べて、1曲分を続けて生成する（アドリブは小節ごとに作るので2コーラス目は別のフレーズになる）
-        const nCh = chorusCount(currentSong);
-        const chords = nCh === 2 ? [...baseChords, ...baseChords] : baseChords;
+        const nCh = chorusCount(currentSong) + (currentSong.themeLen ? 2 : 0);   // テーマ演奏は前後にテーマを1コーラスずつ足す
+        const chords = Array.from({ length: nCh }, () => baseChords).flat();
         const measureCount = baseMeasureCount * nCh;
         let genSystems = [];
         let allAudioMelody = "";
@@ -4789,7 +5258,7 @@
             let cell = null;
 
             // 完コピ曲（Donna lee (Parker)）の場合はアドリブ生成を行わず、譜面データをそのまま読み込む
-            if (currentSong.isTranscription && currentSong.transcriptionBars && currentSong.transcriptionBars[globalMeasureIdx]) {
+            if ((currentSong.isTranscription || currentSong.themeLen) && currentSong.transcriptionBars && currentSong.transcriptionBars[globalMeasureIdx]) {
               const barEvents = currentSong.transcriptionBars[globalMeasureIdx];
               let measureBeat = 0;
               let tripCounter = 0;
@@ -4994,7 +5463,7 @@
                     ...shuffle(makeTriadPairCells(chord1, chord2, !!c2Str, true)).slice(0, 2),
                     ...lv5MinorCells.slice(0, 2)]).slice(0, 2),
                   // 和音そのものが動くフレーズ（転回形の連続、6th⇄dim、10度・3度の2声）
-                  ...(c2Str ? [] : shuffle(makeLageMotionCells(chord1)).slice(0, 6))];
+                  ...(c2Str || Math.random() < 0.5 ? [] : shuffle(makeLageMotionCells(chord1)).slice(0, 2))];   // 和音が動くセルは控えめに
               }
 
               // Lv1：Jazz Phrase のリズム（音の割り方）＋トライアドの音で作ったフレーズを候補に加える
@@ -5127,6 +5596,11 @@
                 pendingSpan = { cell: { cat: cell.cat + " (2/2)", p: cell.p2, d: cell.d2, authentic: true, spanTail: true, hint: cell.hint2 || null, ms: cell.ms }, root: actualRoot1 };
               }
 
+              // Lv5：譜面にある和音（ラーゲの重音など）も、和音の量の設定に合わせて間引く（単音のメロディを主役に）
+              if (category === "LV5" && !cell.ci && cell.d && cell.d.some(Array.isArray)) {
+                const keep = { low: .2, mid: .4, high: .7 }[lageDensity] ?? .4;
+                cell = { ...cell, d: cell.d.map(x => Array.isArray(x) && Math.random() >= keep ? x[0] : x) };
+              }
               // 1小節内に2つ目のコードがある場合、前半の最後の音から同音を避けて半音・全音で繋がるオクターブを選択
               let actualRoot2 = actualRoot1;
               if (c2Str && !cell.multi && !cell.wholeBar) {
@@ -5330,7 +5804,7 @@
 
             // 完コピ曲は次の小節の音が分かっているので、先読みして運指を決める
             const lookaheadNotes = [];
-            if (currentSong.isTranscription && currentSong.transcriptionBars[globalMeasureIdx + 1]) {
+            if ((currentSong.isTranscription || currentSong.themeLen) && currentSong.transcriptionBars && currentSong.transcriptionBars[globalMeasureIdx + 1]) {
               let lb = 0, ltc = 0;
               const curBar = currentSong.transcriptionBars[globalMeasureIdx];
               let prevTied = !!(curBar && curBar.length && curBar[curBar.length - 1][2] && curBar[curBar.length - 1][2].includes("-"));
@@ -5523,7 +5997,7 @@
 
       useEffect(() => {
         generateEtude();
-      }, [category, allow16th, currentSong, chords, borrowRhythm, useRests, lageDensity, msFocus, choruses]);
+      }, [category, allow16th, currentSong, chords, borrowRhythm, useRests, lageDensity, msFocus, choruses, themeOn]);
 
       // メロディの入っていない曲に切り替えたら、コードメロディのモードから外す
       useEffect(() => {
@@ -5928,6 +6402,36 @@
                 ♪ プリセット曲から選択
               </button>
 
+              <label className="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-600 font-bold text-xs rounded-xl transition border border-slate-200 shadow-sm cursor-pointer"
+                title="MusicXML（.musicxml / .xml）のメロディを読み込みます。小節数が同じなら今の曲のテーマに、違えば読み込んだコードで新しい曲を作ります">
+                ♪ メロディを読み込む
+                <input type="file" accept=".musicxml,.xml,application/xml,text/xml" className="hidden" onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) importMelodyFile(f); e.target.value = ""; }} />
+              </label>
+              {currentSong.userMelody && (
+                <button onClick={removeUserMelody} className="px-2 py-1.5 bg-white hover:bg-slate-50 text-slate-500 font-bold text-[11px] rounded-xl border border-slate-200 shadow-sm">
+                  読み込んだメロディを消す
+                </button>
+              )}
+              <button onClick={() => setDriveOpen(o => !o)} className="px-3 py-1.5 bg-white hover:bg-slate-50 text-amber-600 font-bold text-xs rounded-xl border border-slate-200 shadow-sm">
+                ☁ Googleドライブ
+              </button>
+              {importMsg && <span className="text-[11px] font-bold text-slate-500">{importMsg}</span>}
+              {driveMsg && <span className="text-[11px] font-bold text-slate-500">{driveMsg}</span>}
+              {driveOpen && (
+                <div className="w-full flex flex-col gap-2 bg-white p-3 rounded-xl border border-slate-200 shadow-sm text-xs">
+                  <div className="font-bold text-slate-700">Googleドライブのフォルダから MusicXML を自動で読み込む（起動するたび）</div>
+                  <input value={driveCfg.folder} onChange={e => setDriveCfg({ ...driveCfg, folder: e.target.value })} placeholder="フォルダのリンク（https://drive.google.com/drive/folders/…）"
+                    className="px-2 py-1.5 border border-slate-200 rounded-lg" />
+                  <input value={driveCfg.apiKey} onChange={e => setDriveCfg({ ...driveCfg, apiKey: e.target.value })} placeholder="APIキー（Google Cloud・Drive API）"
+                    className="px-2 py-1.5 border border-slate-200 rounded-lg" />
+                  <div className="flex gap-2">
+                    <button onClick={() => { saveDriveCfg(driveCfg); runDriveSync(driveCfg); }} className="px-3 py-1.5 bg-amber-500 text-white font-bold rounded-lg">保存して読み込む</button>
+                    <button onClick={() => { saveDriveCfg(null); setDriveCfg({ folder: "", apiKey: "" }); setDriveMsg("Googleドライブ連携を外しました"); }} className="px-3 py-1.5 bg-white text-slate-500 font-bold rounded-lg border border-slate-200">連携を外す</button>
+                  </div>
+                  <div className="text-[11px] text-slate-500">曲名（ファイルの中の曲名かファイル名）と小節数がプリセットと同じなら、その曲のテーマになります。違えば「（曲名）（Drive）」という新しい曲になります。非圧縮の .musicxml にしてください。</div>
+                </div>
+              )}
+
               <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-sm transition hover:bg-slate-50">
                 <input
                   type="checkbox"
@@ -5954,6 +6458,17 @@
                   {[1, 2].map(n => (
                     <button key={n} onClick={() => setChoruses(n)}
                       className={`px-2 py-1 rounded-lg ${choruses === n ? "bg-amber-500 text-white" : "text-slate-500 hover:bg-slate-100"}`}>{n}</button>
+                  ))}
+                </div>
+              )}
+
+              {currentSong.melodyBars && !currentSong.isTranscription && !MODES.find(m => m.id === category && m.cm) && (
+                <div className="flex items-center gap-1 text-xs font-bold text-slate-700 bg-white px-2 py-1 rounded-xl border border-slate-200 shadow-sm"
+                  title="テーマ→アドリブ→テーマ。シンプル＝メロディだけ、アレンジ＝テーマは長い音にだけ薄く和音、メロディの休みに今のモードのフレーズでフィル">
+                  <span className="px-1">テーマ</span>
+                  {[[false, "オフ"], ["simple", "シンプル"], [true, "アレンジ"]].map(([v, lbl]) => (
+                    <button key={lbl} onClick={() => setThemeOn(v)}
+                      className={`px-2 py-1 rounded-lg ${themeOn === v ? "bg-amber-500 text-white" : "text-slate-500 hover:bg-slate-100"}`}>{lbl}</button>
                   ))}
                 </div>
               )}
