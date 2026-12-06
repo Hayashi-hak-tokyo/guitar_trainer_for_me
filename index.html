@@ -4026,8 +4026,8 @@
       }
       return lageVoicing(m, chord, "shell");
     };
-    const BEATS_OF = { "8": .5, "4": 1, "4.": 1.5, "2": 2, "2.": 3, "2..": 3.5, "2.5": 2.5, "1": 4, "16": .25, "trip8": 1/3, "trip16": 1/6,
-      "z8": .5, "z4": 1, "z2": 2, "z1": 4, "z16": .25 };
+    const BEATS_OF = { "8": .5, "4": 1, "4.": 1.5, "2": 2, "2.": 3, "2..": 3.5, "2.5": 2.5, "1": 4, "16": .25, "trip8": 1/3, "trip16": 1/6, "trip4": 2/3,
+      "z8": .5, "z4": 1, "z2": 2, "z1": 4, "z16": .25, "ztrip8": 1/3, "ztrip4": 2/3, "ztrip16": 1/6 };
     const LAGE_DENSITY = {
       low:  { long: .2,  head: .06, other: 0,   run2: .1,  run3: 0 },
       mid:  { long: .28, head: .1,  other: 0,   run2: .15, run3: .03 },
@@ -4287,7 +4287,9 @@
 
     const arrangeChordMelody = (melodyBars, chordList, level) => {
       const R = Math.random;
-      const BEATS = { "8": .5, "4": 1, "4.": 1.5, "2": 2, "2.": 3, "1": 4, z8: .5, z4: 1, z2: 2, z1: 4 };
+      const BEATS = { "8": .5, "4": 1, "4.": 1.5, "2": 2, "2.": 3, "1": 4, z8: .5, z4: 1, z2: 2, z1: 4,
+        "16": .25, "trip8": 1 / 3, "trip4": 2 / 3, "trip16": 1 / 6, ztrip8: 1 / 3, ztrip4: 2 / 3, ztrip16: 1 / 6, z16: .25 };
+      const TRIPN = { "trip8": 1, "trip4": 1, "trip16": 1, ztrip8: 1, ztrip4: 1, ztrip16: 1 };
       // 1) メロディを曲全体の出来事の列にする（1小節2コードで伸ばしている音は、コードの変わり目で分ける）
       const evs = [];
       melodyBars.forEach((bar, bi) => {
@@ -4296,11 +4298,11 @@
           const dur = BEATS[ev[0]];
           const rest = ev[0].startsWith("z"), tieOut = String(ev[2] || "").includes("-");
           const two = String(chordList[bi] || "").split(/\s+/).filter(Boolean).length === 2;
-          if (two && !rest && beat < 2 && beat + dur > 2) {
+          if (two && !rest && !TRIPN[ev[0]] && beat < 2 && beat + dur > 2) {
             evs.push({ bar: bi, beat, dur: 2 - beat, rest, midi: ev[1], tieOut: true, chord: cmChordAt(chordList[bi], beat) });
             evs.push({ bar: bi, beat: 2, dur: beat + dur - 2, rest, midi: ev[1], tieOut, chord: cmChordAt(chordList[bi], 2) });
-          } else evs.push({ bar: bi, beat, dur, rest, midi: ev[1], tieOut, chord: cmChordAt(chordList[bi], beat) });
-          beat += dur;
+          } else evs.push({ bar: bi, beat, dur, rest, midi: ev[1], tieOut, chord: cmChordAt(chordList[bi], beat), tok: TRIPN[ev[0]] || ev[0] === "16" || ev[0] === "z16" ? ev[0] : null });
+          beat = Math.round((beat + dur) * 48) / 48;   // 3連の端数（1/3拍）の誤差を消す
         });
       });
       const refresh = () => {
@@ -4630,8 +4632,10 @@
       const RESTS = { .5: ["z8"], 1: ["z4"], 1.5: ["z4", "z8"], 2: ["z2"], 2.5: ["z2", "z8"], 3: ["z2", "z4"], 3.5: ["z2", "z4", "z8"], 4: ["z1"] };
       const bars = melodyBars.map(() => []), tabs = melodyBars.map(() => []), infos = melodyBars.map(() => []);
       outEvents.forEach(o => {
-        if (o.rest) { (o.dn ? [o.dn] : (RESTS[o.dur] || ["z4"])).forEach(z => { bars[o.bar].push([z, 0]); tabs[o.bar].push(null); infos[o.bar].push(null); }); return; }
-        const dn = o.dn || DUR[o.dur] || (o.dur === 2.5 ? "2.5" : "4");
+        // 3連・16分の音価（1/3拍など）は名前を近い値で引く
+        const near = (d) => { const t = [[1 / 3, "trip8"], [2 / 3, "trip4"], [1 / 6, "trip16"], [.25, "16"]].find(([b]) => Math.abs(d - b) < .01); return t ? t[1] : null; };
+        if (o.rest) { (o.dn ? [o.dn] : (RESTS[o.dur] || (near(o.dur) ? ["z" + near(o.dur)] : ["z4"]))).forEach(z => { bars[o.bar].push([z, 0]); tabs[o.bar].push(null); infos[o.bar].push(null); }); return; }
+        const dn = o.dn || DUR[o.dur] || near(o.dur) || (o.dur === 2.5 ? "2.5" : "4");
         const flag = o.tieOut ? "-" : "";
         if (o.notes.length > 1) bars[o.bar].push([dn, o.notes.map(v => v + 12), flag]);
         else bars[o.bar].push(flag ? [dn, o.notes[0] + 12, flag] : [dn, o.notes[0] + 12]);
@@ -4678,7 +4682,7 @@
           const out = [], otab = [], oinf = [];
           bar.forEach((ev, k) => {
             const isRest = String(ev[0]).startsWith("z"), d = BEATS_OF[String(ev[0]).replace(/^z/, "")] || 0;
-            const st = bt; bt += d;
+            const st = bt; bt = Math.round((bt + d) * 48) / 48;
             const tiedIn = k === 0 ? tiedIn0 : String(bar[k - 1][2] || "").includes("-");
             if (isRest || Array.isArray(ev[1]) || d < 1 - 1e-6 || tiedIn || Math.abs(st - Math.round(st * 2) / 2) > 1e-6 || Math.random() >= .35) {
               out.push(ev); otab.push(tabs[bi][k]); oinf.push(infos[bi][k]); return;
@@ -4730,7 +4734,7 @@
         };
         bars.forEach((bar, bi) => {
           let bt = 0;
-          const starts = bar.map(ev => { const s0 = bt; bt += BEATS_OF[String(ev[0]).replace(/^z/, "")] || 0; return s0; });
+          const starts = bar.map(ev => { const s0 = bt; bt = Math.round((bt + (BEATS_OF[String(ev[0]).replace(/^z/, "")] || 0)) * 48) / 48; return s0; });
           const single = (k) => k < bar.length && !String(bar[k][0]).startsWith("z") && !Array.isArray(bar[k][1]) && !(infos[bi][k] && infos[bi][k].style === "メロディの装飾");
           for (let k = 0; k < bar.length; k++) {
             if (!single(k)) continue;
@@ -4778,7 +4782,7 @@
       let groupNo = 0;
       bars.forEach((bar, bi) => {
         let bt = 0;
-        const starts = bar.map(ev => { const s0 = bt; bt += BEATS_OF[String(ev[0]).replace(/^z/, "")] || 0; return s0; });
+        const starts = bar.map(ev => { const s0 = bt; bt = Math.round((bt + (BEATS_OF[String(ev[0]).replace(/^z/, "")] || 0)) * 48) / 48; return s0; });
         const tiedIn = bi > 0 && bars[bi - 1].length && String(bars[bi - 1][bars[bi - 1].length - 1][2] || "").includes("-");
         for (let k = 0; k < bar.length; k++) {
           const isRest = String(bar[k][0]).startsWith("z");
@@ -4955,47 +4959,64 @@
       // 8分の格子にそろえて、使える音価に分ける
       const PIECES = [[4, "1"], [3, "2."], [2, "2"], [1.5, "4."], [1, "4"], [.5, "8"]];
       const RESTP = [[4, "z1"], [2, "z2"], [1, "z4"], [.5, "z8"]];
+      // 3連符（8分3連＝trip8、4分3連＝trip4、16分3連＝trip16）はそのままの音価で残す
+      const TRIP_TOK = [[2 / 3, "trip4"], [1 / 3, "trip8"], [1 / 6, "trip16"]];
+      const tripTok = (len) => { const t = TRIP_TOK.find(([b]) => Math.abs(len - b) < .02); return t ? t[1] : null; };
+      const isInt = (x) => Math.abs(x - Math.round(x)) < .02;
       const melodyBars = body.map(m => {
         const evs = [];
-        // 同じ小節の中のタイは1つの音にまとめる（タイの先で弾き直さない）
-        const sounding = [];
-        m.notes.filter(n => n.midi !== null).forEach(n => {
-          const pv = sounding[sounding.length - 1];
-          if (n.tieStop && pv && pv.tieStart && pv.midi === n.midi && Math.abs(pv.beat + pv.len - n.beat) < 1e-6) { pv.len += n.len; pv.tieStart = n.tieStart; }
-          else sounding.push({ ...n });
+        // 同じ小節の中のタイは1つの音にまとめる（タイの先で弾き直さない）。3連符へのタイは3連のまま残してタイでつなぐ
+        const all = [];
+        m.notes.forEach(n => {
+          const pv = all[all.length - 1];
+          if (n.midi !== null && n.tieStop && !n.trip && pv && !pv.trip && pv.midi === n.midi && pv.tieStart && Math.abs(pv.beat + pv.len - n.beat) < 1e-6) { pv.len += n.len; pv.tieStart = n.tieStart; }
+          else all.push({ ...n });
         });
-        // 1拍3連（拍の頭・1/3・2/3に音がある拍）は3連のまま残す
-        const tripBeats = new Set();
-        for (let b = 0; b < 4; b++) {
-          const ins = sounding.filter(n => n.beat >= b - 1e-6 && n.beat < b + 1 - 1e-6);
-          const at = (f) => ins.some(n => Math.abs(n.beat - (b + f)) < .02);
-          if (ins.length === 3 && at(0) && at(1 / 3) && at(2 / 3)) tripBeats.add(b);
+        // 3連のかたまり：拍の頭から始まり、合計がちょうど拍の整数倍になる連続した3連符（休符も含む）
+        const tripSegs = [];
+        for (let i = 0; i < all.length;) {
+          if (!all[i].trip || !isInt(all[i].beat)) { i++; continue; }
+          let j = i, tot = 0;
+          while (j < all.length && all[j].trip && tripTok(all[j].len)) { tot += all[j].len; j++; }
+          if (j > i && isInt(tot) && tot >= 1 - .02) { tripSegs.push({ s: Math.round(all[i].beat), e: Math.round(all[i].beat + tot), notes: all.slice(i, j) }); i = j; }
+          else i = Math.max(j, i + 1);
         }
-        const onsets = sounding.filter(n => !tripBeats.has(Math.floor(n.beat + 1e-6)) || Math.abs(n.beat - Math.round(n.beat)) < .02)
-          .map(n => ({ ...n, q: Math.min(3.5, Math.round(n.beat * 2) / 2), tb: tripBeats.has(Math.round(n.beat)) && Math.abs(n.beat - Math.round(n.beat)) < .02 }));
-        const uniq = []; onsets.forEach(n => { if (!uniq.length || uniq[uniq.length - 1].q !== n.q) uniq.push(n); });
-        let cur = 0;
+        const inTrip = (n) => tripSegs.some(sg => sg.notes.includes(n));
         const pushRest = (len) => { let r = len; RESTP.forEach(([b, z]) => { while (r >= b - 1e-6) { evs.push([z]); r -= b; } }); };
         const pushNote = (len, midi, tieOut) => {
           let r = len; const parts = [];
           PIECES.forEach(([b, d]) => { while (r >= b - 1e-6) { parts.push(d); r -= b; } });
           parts.forEach((d, k) => { const last = k === parts.length - 1; const fl = (!last || tieOut) ? "-" : ""; evs.push(fl ? [d, midi, fl] : [d, midi]); });
         };
-        uniq.forEach((n, k) => {
-          if (n.q > cur) pushRest(n.q - cur);
-          if (n.tb) {   // 3連の拍：3つの音を trip8 で
-            const b = Math.round(n.beat);
-            sounding.filter(x => x.beat >= b - .02 && x.beat < b + 1 - .02).forEach(x => evs.push(["trip8", x.midi]));
-            cur = b + 1; return;
-          }
-          const next = k + 1 < uniq.length ? uniq[k + 1].q : 4;
-          // 音の長さどおりに切る（スタッカートの後の休符を残す）。次の音までが短いときはつなげる
-          const own = Math.max(n.q + .5, Math.round((n.beat + n.len) * 2) / 2);
-          const end = Math.min(next, own, 4);
-          pushNote(Math.max(.5, end - n.q), n.midi, n.tieStart && end >= 4 - 1e-6);
-          cur = n.q + Math.max(.5, end - n.q);
+        // 3連以外の区間は8分の格子にそろえる
+        const doSpan = (s0, e0) => {
+          if (e0 - s0 < .5 - 1e-6) return;
+          const sounding = all.filter(n => n.midi !== null && !inTrip(n) && n.beat >= s0 - .02 && n.beat < e0 - .02);
+          const onsets = sounding.map(n => ({ ...n, q: Math.max(s0, Math.min(e0 - .5, Math.round(n.beat * 2) / 2)) }));
+          const uniq = []; onsets.forEach(n => { if (!uniq.length || uniq[uniq.length - 1].q !== n.q) uniq.push(n); });
+          let cur = s0;
+          uniq.forEach((n, k) => {
+            if (n.q > cur) pushRest(n.q - cur);
+            const next = k + 1 < uniq.length ? uniq[k + 1].q : e0;
+            // 音の長さどおりに切る（スタッカートの後の休符を残す）。次の音までが短いときはつなげる
+            const own = Math.max(n.q + .5, Math.round((n.beat + n.len) * 2) / 2);
+            const end = Math.min(next, own, e0);
+            pushNote(Math.max(.5, end - n.q), n.midi, n.tieStart && end >= e0 - 1e-6);
+            cur = n.q + Math.max(.5, end - n.q);
+          });
+          if (cur < e0 - 1e-6) pushRest(e0 - cur);
+        };
+        let pos = 0;
+        tripSegs.forEach(sg => {
+          doSpan(pos, sg.s);
+          sg.notes.forEach(n => {
+            const t = tripTok(n.len);
+            if (n.midi === null) evs.push(["z" + t]);
+            else evs.push(n.tieStart ? [t, n.midi, "-"] : [t, n.midi]);
+          });
+          pos = sg.e;
         });
-        if (cur < 4) pushRest(4 - cur);
+        doSpan(pos, 4);
         return evs;
       });
       // コード（1小節に2つまで。前の小節から続くときは前のコード）
@@ -5047,7 +5068,8 @@
       const json = JSON.stringify(um).replace(/</g, "\\u003c");
       const tagRe = /(<script id="embeddedMelodies" type="application\/json">)[\s\S]*?(<\/script>)/;
       if (!tagRe.test(src)) throw new Error("メロディを書き込む場所が見つかりません");
-      const html = src.replace(tagRe, (m, a, b) => a + json + b);
+      // Tailwind が実行時に足した <style> は保存しない（開くたびに作り直されるので）
+      const html = src.replace(/<style>[^<]*tailwindcss v[\s\S]*?<\/style>/g, "").replace(tagRe, (m, a, b) => a + json + b);
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       const a = document.createElement("a"); a.href = url; a.download = "JazzGuitarSoloTrainer.html";
       document.body.appendChild(a); a.click(); a.remove();
