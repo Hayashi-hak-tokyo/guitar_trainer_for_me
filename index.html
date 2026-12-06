@@ -5390,11 +5390,21 @@
                   if (isChordEv) {
                     // 和音（ダブルストップ等）：低い音から順に [ ] でまとめる
                     const order = trebleMidi.map((m, i) => [m, (chordSpells && chordSpells[i]) || undefined]).sort((a, b) => a[0] - b[0]);
-                    abcNote = "[" + order.map(([m, sp]) => midiToAbcByKey(clampReal(m) + 12, currentSong.key, measureAccRef, sp || undefined)).join("") + "]";
+                    // 和音からのタイは、次の音にも同じ高さがある音にだけ付ける（ほかの音のタイが宙に浮いて長い線になるのを防ぐ）
+                    let tieSet = null;
+                    if (tieOut) {
+                      const nb = currentSong.transcriptionBars[globalMeasureIdx + 1];
+                      const nx = evIdx + 1 < barEvents.length ? barEvents[evIdx + 1] : (nb ? nb[0] : null);
+                      const nm = nx && nx[1] != null ? (Array.isArray(nx[1]) ? nx[1] : [nx[1]]).map(clampReal) : [];
+                      tieSet = new Set(order.map(([m]) => clampReal(m)).filter(m => nm.includes(m)));
+                      if (!tieSet.size) tieSet.add(realMidi);
+                    }
+                    // タイは和音の中の音ごとに付ける（例：[B,d-]2）
+                    abcNote = "[" + order.map(([m, sp]) => midiToAbcByKey(clampReal(m) + 12, currentSong.key, measureAccRef, sp || undefined) + (tieSet && tieSet.has(clampReal(m)) ? "-" : "")).join("") + "]";
                   } else {
                     abcNote = midiToAbcByKey(writtenMidi, currentSong.key, measureAccRef, spell);
                   }
-                  measureAbc += prefix + abcNote + abcDur + (tieOut ? "-" : "");
+                  measureAbc += prefix + abcNote + abcDur + (tieOut && !isChordEv ? "-" : "");
                   if (tiedTail) measureAbc += midiToAbcByKey(writtenMidi, currentSong.key, measureAccRef, spell) + "";
 
                   if (isTieTail) {
