@@ -2266,48 +2266,48 @@
     // Bach: Partita No.1 BWV1002 Corrente 由来のトライアド（＋7th）アルペジオ。
     // 原曲は3/4拍子の8分音符6つ＝1小節。4/4用に、8分版は「6音＋4分の着地音」、16分版は「6音＋頂点→折り返して戻る」形に組み直し。
     const BACH_CORRENTE_PHRASES = [
-      { cat: "Triad Corrente 8th 1", p:["8","8","8","8","8","8","4"], d:["s12","s0","s3","s7","s12","s15","s19"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲1小節（Bm上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 2", p:["8","8","8","8","8","8","4"], d:["s0","s3","s7","s12","s15","s19","s15"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲3小節（Bm上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 3", p:["8","8","8","8","8","8","4"], d:["s19","s12","s4","s10","s9","s7","s4"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲4小節（A7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 4", p:["8","8","8","8","8","8","4"], d:["s0","s4","s7","s12","s16","s19","s16"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲5小節（D上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 5", p:["8","8","8","8","8","8","4"], d:["s15","s7","s0","s3","s7","s10","s12"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲12小節（Em上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 6", p:["8","8","8","8","8","8","4"], d:["s16","s7","s0","s4","s7","s10","s12"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲13小節（A7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 7", p:["8","8","8","8","8","8","4"], d:["s4","s12","s19","s14","s12","s10","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲14小節（D7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 8", p:["8","8","8","8","8","8","4"], d:["s4","s0","s4","s7","s12","s16","s19"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲15小節（G上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 9", p:["8","8","8","8","8","8","4"], d:["s28","s19","s10","s19","s24","s28","s24"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲16小節（A7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 10", p:["8","8","8","8","8","8","4"], d:["s24","s19","s16","s12","s7","s23","s24"], q:["maj"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲17小節（D上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 11", p:["8","8","8","8","8","8","4"], d:["s3","s7","s12","s15","s19","s10","s7"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲22小節（F#m上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 12", p:["8","8","8","8","8","8","4"], d:["s16","s19","s22","s26","s24","s10","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲23小節（B7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 13", p:["8","8","8","8","8","8","4"], d:["s4","s7","s12","s16","s19","s22","s19"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲25小節（C#7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 14", p:["8","8","8","8","8","8","4"], d:["s15","s7","s0","s7","s12","s15","s19"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲67小節（Bm上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 15", p:["8","8","8","8","8","8","4"], d:["s3","s0","s3","s7","s12","s15","s19"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲69小節（Em上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 16", p:["8","8","8","8","8","8","4"], d:["s3","s0","s3","s7","s8","s12","s15"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲77小節（Am上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 17", p:["8","8","8","8","8","8","4"], d:["s24","s19","s16","s19","s16","s12","s7"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲82小節（A上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 18", p:["8","8","8","8","8","8","4"], d:["s16","s19","s16","s12","s7","s10","s12"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲84小節（A7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 19", p:["8","8","8","8","8","8","4"], d:["s19","s12","s4","s14","s12","s10","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲86小節（A7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 20", p:["8","8","8","8","8","8","4"], d:["s4","s7","s10","s14","s12","s10","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲88小節（A7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 8th 21", p:["8","8","8","8","8","8","4"], d:["s10","s4","s5","s7","s0","s4","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲110小節（F#7上のアルペジオ）＋着地音
-      { cat: "Triad Corrente 16th 1", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s12","s0","s3","s7","s12","s15","s19","s15","s12","s7","s3","s0","s12"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲1小節（Bm上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 2", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s0","s3","s7","s12","s15","s19","s15","s19","s15","s12","s7","s3","s0"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲3小節（Bm上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 3", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s19","s12","s4","s10","s9","s7","s4","s7","s9","s10","s4","s12","s19"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲4小節（A7上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 4", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s0","s4","s7","s12","s16","s19","s16","s19","s16","s12","s7","s4","s0"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲5小節（D上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 5", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s15","s7","s0","s3","s7","s10","s12","s10","s7","s3","s0","s7","s15"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲12小節（Em上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 6", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s16","s7","s0","s4","s7","s10","s12","s10","s7","s4","s0","s7","s16"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲13小節（A7上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 7", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s4","s12","s19","s14","s12","s10","s7","s10","s12","s14","s19","s12","s4"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲14小節（D7上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 8", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s4","s0","s4","s7","s12","s16","s19","s16","s12","s7","s4","s0","s4"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲15小節（G上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 9", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s28","s19","s10","s19","s24","s28","s24","s28","s24","s19","s10","s19","s28"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲16小節（A7上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 10", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s24","s19","s16","s12","s7","s23","s24","s23","s7","s12","s16","s19","s24"], q:["maj"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲17小節（D上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 11", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s3","s7","s12","s15","s19","s10","s7","s10","s19","s15","s12","s7","s3"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲22小節（F#m上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 12", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s16","s19","s22","s26","s24","s10","s7","s10","s24","s26","s22","s19","s16"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲23小節（B7上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 13", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s4","s7","s12","s16","s19","s22","s19","s22","s19","s16","s12","s7","s4"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲25小節（C#7上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 14", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s15","s7","s0","s7","s12","s15","s19","s15","s12","s7","s0","s7","s15"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲67小節（Bm上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 15", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s3","s0","s3","s7","s12","s15","s19","s15","s12","s7","s3","s0","s3"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲69小節（Em上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 16", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s3","s0","s3","s7","s8","s12","s15","s12","s8","s7","s3","s0","s3"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲77小節（Am上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 17", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s24","s19","s16","s19","s16","s12","s7","s12","s16","s19","s16","s19","s24"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲82小節（A上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 18", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s16","s19","s16","s12","s7","s10","s12","s10","s7","s12","s16","s19","s16"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲84小節（A7上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 19", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s19","s12","s4","s14","s12","s10","s7","s10","s12","s14","s4","s12","s19"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲86小節（A7上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 20", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s4","s7","s10","s14","s12","s10","s7","s10","s12","s14","s10","s7","s4"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲88小節（A7上のアルペジオ）＋折り返し
-      { cat: "Triad Corrente 16th 21", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s10","s4","s5","s7","s0","s4","s7","s4","s0","s7","s5","s4","s10"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲110小節（F#7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 8th 1", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s12","s0","s3","s7","s12","s15","s19"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲1小節（Bm上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 2", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s0","s3","s7","s12","s15","s19","s15"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲3小節（Bm上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 3", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s19","s12","s4","s10","s9","s7","s4"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲4小節（A7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 4", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s0","s4","s7","s12","s16","s19","s16"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲5小節（D上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 5", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s15","s7","s0","s3","s7","s10","s12"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲12小節（Em上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 6", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s16","s7","s0","s4","s7","s10","s12"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲13小節（A7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 7", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s4","s12","s19","s14","s12","s10","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲14小節（D7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 8", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s4","s0","s4","s7","s12","s16","s19"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲15小節（G上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 9", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s28","s19","s10","s19","s24","s28","s24"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲16小節（A7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 10", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s24","s19","s16","s12","s7","s23","s24"], q:["maj"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲17小節（D上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 11", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s3","s7","s12","s15","s19","s10","s7"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲22小節（F#m上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 12", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s16","s19","s22","s26","s24","s10","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲23小節（B7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 13", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s4","s7","s12","s16","s19","s22","s19"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲25小節（C#7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 14", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s15","s7","s0","s7","s12","s15","s19"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲67小節（Bm上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 15", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s3","s0","s3","s7","s12","s15","s19"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲69小節（Em上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 16", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s3","s0","s3","s7","s8","s12","s15"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲77小節（Am上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 17", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s24","s19","s16","s19","s16","s12","s7"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲82小節（A上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 18", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s16","s19","s16","s12","s7","s10","s12"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲84小節（A7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 19", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s19","s12","s4","s14","s12","s10","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲86小節（A7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 20", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s4","s7","s10","s14","s12","s10","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲88小節（A7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 8th 21", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["8","8","8","8","8","8","4"], d:["s10","s4","s5","s7","s0","s4","s7"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲110小節（F#7上のアルペジオ）＋着地音
+      { cat: "Triad Corrente 16th 1", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s12","s0","s3","s7","s12","s15","s19","s15","s12","s7","s3","s0","s12"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲1小節（Bm上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 2", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s0","s3","s7","s12","s15","s19","s15","s19","s15","s12","s7","s3","s0"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲3小節（Bm上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 3", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s19","s12","s4","s10","s9","s7","s4","s7","s9","s10","s4","s12","s19"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲4小節（A7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 4", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s0","s4","s7","s12","s16","s19","s16","s19","s16","s12","s7","s4","s0"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲5小節（D上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 5", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s15","s7","s0","s3","s7","s10","s12","s10","s7","s3","s0","s7","s15"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲12小節（Em上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 6", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s16","s7","s0","s4","s7","s10","s12","s10","s7","s4","s0","s7","s16"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲13小節（A7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 7", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s4","s12","s19","s14","s12","s10","s7","s10","s12","s14","s19","s12","s4"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲14小節（D7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 8", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s4","s0","s4","s7","s12","s16","s19","s16","s12","s7","s4","s0","s4"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲15小節（G上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 9", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s28","s19","s10","s19","s24","s28","s24","s28","s24","s19","s10","s19","s28"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲16小節（A7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 10", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s24","s19","s16","s12","s7","s23","s24","s23","s7","s12","s16","s19","s24"], q:["maj"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲17小節（D上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 11", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s3","s7","s12","s15","s19","s10","s7","s10","s19","s15","s12","s7","s3"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲22小節（F#m上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 12", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s16","s19","s22","s26","s24","s10","s7","s10","s24","s26","s22","s19","s16"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲23小節（B7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 13", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s4","s7","s12","s16","s19","s22","s19","s22","s19","s16","s12","s7","s4"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲25小節（C#7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 14", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s15","s7","s0","s7","s12","s15","s19","s15","s12","s7","s0","s7","s15"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲67小節（Bm上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 15", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s3","s0","s3","s7","s12","s15","s19","s15","s12","s7","s3","s0","s3"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲69小節（Em上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 16", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s3","s0","s3","s7","s8","s12","s15","s12","s8","s7","s3","s0","s3"], q:["min"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲77小節（Am上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 17", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s24","s19","s16","s19","s16","s12","s7","s12","s16","s19","s16","s19","s24"], q:["maj","dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲82小節（A上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 18", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s16","s19","s16","s12","s7","s10","s12","s10","s7","s12","s16","s19","s16"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲84小節（A7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 19", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s19","s12","s4","s14","s12","s10","s7","s10","s12","s14","s4","s12","s19"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲86小節（A7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 20", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s4","s7","s10","s14","s12","s10","s7","s10","s12","s14","s10","s7","s4"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲88小節（A7上のアルペジオ）＋折り返し
+      { cat: "Triad Corrente 16th 21", hint: "バッハ（パルティータ第1番 コレンテ）：トライアド（＋7th）のアルペジオ", p:["16","16","16","16","16","16","16","16","16","16","16","16","4"], d:["s10","s4","s5","s7","s0","s4","s7","s4","s0","s7","s5","s4","s10"], q:["dom"], authentic:true, w:CORRENTE_WEIGHT }, // 原曲110小節（F#7上のアルペジオ）＋折り返し
     ];
 
     // 2小節にまたがる ii-V（m7 1小節 → 4度上の7th 1小節）フレーズ。d2 は後半小節の音（基準は ii のルート）
@@ -3038,45 +3038,54 @@
       return results;
     };
 
-    // Lv1 段階1：トライアド（R・3・5）を8分で単純に上下。最初の音はランダムに、上がった次の小節は下がる（交互）
-    const makeTriadUpDownCells = (segs, prevMidi, count = 4, retry = false) => {
+    // Lv1 段階1：トライアド（R・3・5）を8分で上下（ベース版と同じ）
+    //  最初は R・3・5 × 上・下 の6通りからランダムに。音域の端まで来たらそこで向きを変え、
+    //  小節をまたぐときは今の向きのまま続ける（下降の途中なら次の小節も下降、次のトライアドの隣の音から）
+    const makeTriadUpDownCells = (segs, prevMidi, prevDir) => {
       if (!segs.length || segs.length > 2) return [];
-      const LO = 43, HI = 79;
+      const LO = SOLO_MIN_MIDI + 1, HI = SOLO_MAX_MIDI;   // ソロの音域（G2〜G5）。ここまで来たら折り返す
       const tri = (ch) => {
         const q = chordQuality(ch.name);
         const third = (ch.isMinor || ch.isDim || q === "hdim" || q === "dim") ? 3 : 4;
         const fifth = (q === "dim" || q === "hdim") ? 6 : (/aug|\+|#5/.test(ch.name || "") ? 8 : 7);
-        return [0, third, fifth].map(iv => (ch.rootPc + iv) % 12);
+        return [[0, "R"], [third, "3rd"], [fifth, "5th"]].map(([iv, nm]) => ({ pc: (ch.rootPc + iv) % 12, nm }));
       };
-      const isT = (ch, m) => tri(ch).includes(((m % 12) + 12) % 12);
-      const stepFrom = (ch, m, dir) => { let x = m; do { x += dir; } while (!isT(ch, x)); return x; };
-      const up = prevMidi == null ? true : prevMidi < 64;   // 前の小節を高い所で終えたら下がる、低い所なら上がる
-      const results = [];
-      for (let tries = 0; tries < count * 6 && results.length < count; tries++) {
-        const dir = up ? 1 : -1;
-        const ch0 = segs[0].chord;
-        let start;
-        if (prevMidi == null) {
-          const opts = []; for (let m = 47; m <= 57; m++) if (isT(ch0, m)) opts.push(m);
-          start = opts[Math.floor(Math.random() * opts.length)];
-        } else {
-          // 前の音から、進む向きの隣のトライアドの音（同じ音にはしない）
-          start = stepFrom(ch0, prevMidi, dir);
-          if (Math.random() < 0.3) start = stepFrom(ch0, start, dir);
-        }
-        const ms = [start];
-        segs.forEach((sg, h) => {
-          const n = segs.length === 2 ? 4 : 8;
-          while (ms.length < (h + 1) * n) ms.push(stepFrom(sg.chord, ms[ms.length - 1], dir));
-        });
-        if (ms.some(m => m < LO || m > HI)) continue;
-        const base = 60 + segs[0].chord.rootPc;
-        results.push({ cat: "Triad updown", multi: true, authentic: true, w: 2, p: ms.map(() => "8"), d: ms.map(mm => "s" + (mm - base)),
-          hint: `トライアド（R・3・5）を8分で${up ? "上行" : "下行"}${segs.length === 2 ? "（コードが変わっても同じ向き）" : ""}` });
+      const toneOf = (ch, m) => tri(ch).find(t => t.pc === ((m % 12) + 12) % 12);
+      const stepFrom = (ch, m, dir) => { let x = m; do { x += dir; } while (!toneOf(ch, x)); return x; };
+      const ch0 = segs[0].chord;
+      let dir, start, how;
+      if (prevMidi != null && prevDir) {
+        dir = prevDir;
+        start = stepFrom(ch0, prevMidi, dir);
+        if (start < LO || start > HI) { dir = -dir; start = stepFrom(ch0, prevMidi, dir); }
+        how = "続き";
+      } else {
+        // 6通り：R・3・5 のどれから、上か下か
+        dir = Math.random() < 0.5 ? 1 : -1;
+        const t = tri(ch0)[Math.floor(Math.random() * 3)];
+        const opts = []; for (let m = LO; m <= HI; m++) if (((m % 12) + 12) % 12 === t.pc) opts.push(m);
+        // 前の音があれば、それに近い高さ（同じ音は避ける）。なければ音域のどこからでも
+        const near = prevMidi != null ? opts.filter(m => m !== prevMidi).sort((a, b) => Math.abs(a - prevMidi) - Math.abs(b - prevMidi)).slice(0, 2) : opts;
+        start = near[Math.floor(Math.random() * near.length)];
+        how = "6通り";
       }
-      // 音域に収まらないとき（上がり切れない・下がり切れない）は、低い／高い所から始め直す
-      if (!results.length && !retry) return makeTriadUpDownCells(segs, up ? 46 : 78, count, true);
-      return results;
+      const ms = [start], turns = [];
+      let d = dir;
+      segs.forEach((sg, h) => {
+        const n = segs.length === 2 ? 4 : 8;
+        while (ms.length < (h + 1) * n) {
+          const cur = ms[ms.length - 1];
+          let x = stepFrom(sg.chord, cur, d);
+          if (x < LO || x > HI) { d = -d; turns.push(d > 0 ? "下の端" : "上の端"); x = stepFrom(sg.chord, cur, d); }
+          ms.push(x);
+        }
+      });
+      const t0 = toneOf(ch0, start), base = 60 + ch0.rootPc;
+      const dirName = (k) => k > 0 ? "上行" : "下行";
+      // 1音目のすぐ後で折り返したときは、実際に進んだ向きで書く
+      if (ms.length > 1 && Math.sign(ms[1] - ms[0]) !== dir) { dir = Math.sign(ms[1] - ms[0]); turns.shift(); }
+      return [{ cat: "Triad updown", multi: true, authentic: true, w: 2, p: ms.map(() => "8"), d: ms.map(mm => "s" + (mm - base)), udEndDir: d, absStart: start,
+        hint: `トライアドを8分で${dirName(dir)}：${t0 ? t0.nm : ""}から${turns.length ? `（${turns[0]}で折り返して${dirName(-dir)}）` : ""}${how === "続き" ? "・前の小節の続き" : ""}` }];
     };
 
     // Lv1（リズムを借りないとき）：トライアド（R・3・5）を8分で埋め、各コードの最後の8分は次のコードのトライアドの音へのアプローチ・ノート
@@ -5465,6 +5474,7 @@
         
         let currentFretCenter = 5; // ボックスポジションの初期開始フレット（5F付近）
         let prevLastMidi = null;   // 直前の音程（コードチェンジ時の跳躍を最小化するために追跡）
+        let triadDir = 0;          // Lv1 段階1：前の小節の終わりの向き（1 上行、-1 下行、0 なし）
         let prevLastFret = null;   // 直前のフレット番号（コード境目のポジション移動を最小化）
         let prevTabState = null;   // 直前の音の運指状態（弦・フレット・ボックス）。小節をまたいだボックス連結に使う
         let pendingSpan = null;    // 2小節フレーズ（ii-V）の後半小節。次の小節で強制的に使う
@@ -5772,7 +5782,7 @@
 
               // Lv1（リズムを借りない）：トライアドの8分で埋めて、次のコードへのアプローチ・ノートで終わる
               if (category === "LV1" && triadLevel === 1 && !spanNow && !isMultiBar) {
-                const tc = makeTriadUpDownCells(barSegs, prevLastMidi);
+                const tc = makeTriadUpDownCells(barSegs, prevLastMidi, triadDir);
                 if (tc.length) pool = tc;
               }
               if (category === "LV1" && triadLevel === 2 && !spanNow && !isMultiBar) {
@@ -5834,6 +5844,7 @@
                   const jump = prevLastMidi !== null ? Math.abs(firstMidi - prevLastMidi) : 0;
                   const fretDiff = Math.abs(startFret - (prevLastFret !== null ? prevLastFret : (currentFretCenter + 2)));
                   const meanMidi = r + offs.reduce((a, b) => a + b, 0) / offs.length;
+                  if (candCell.absStart != null && firstMidi !== candCell.absStart) continue;   // 上下のトライアド：作った高さのまま（オクターブを動かすと流れが切れる）
                   candidates.push({ cell: candCell, root1: r, jump, fretDiff, firstMidi, meanMidi, maxMidi });
                 }
               });
@@ -5891,6 +5902,7 @@
               } else if (cell.span2) {
                 pendingSpan = { cell: { cat: cell.cat + " (2/2)", p: cell.p2, d: cell.d2, authentic: true, spanTail: true, hint: cell.hint2 || null, ms: cell.ms }, root: actualRoot1 };
               }
+              triadDir = cell && cell.cat === "Triad updown" ? cell.udEndDir : 0;
 
               // Lv5：譜面にある和音（ラーゲの重音など）も、和音の量の設定に合わせて間引く（単音のメロディを主役に）
               if (category === "LV5" && !cell.ci && cell.d && cell.d.some(Array.isArray)) {
