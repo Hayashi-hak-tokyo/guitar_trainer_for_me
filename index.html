@@ -3038,6 +3038,47 @@
       return results;
     };
 
+    // Lv1 段階1：トライアド（R・3・5）を8分で単純に上下。最初の音はランダムに、上がった次の小節は下がる（交互）
+    const makeTriadUpDownCells = (segs, prevMidi, count = 4, retry = false) => {
+      if (!segs.length || segs.length > 2) return [];
+      const LO = 43, HI = 79;
+      const tri = (ch) => {
+        const q = chordQuality(ch.name);
+        const third = (ch.isMinor || ch.isDim || q === "hdim" || q === "dim") ? 3 : 4;
+        const fifth = (q === "dim" || q === "hdim") ? 6 : (/aug|\+|#5/.test(ch.name || "") ? 8 : 7);
+        return [0, third, fifth].map(iv => (ch.rootPc + iv) % 12);
+      };
+      const isT = (ch, m) => tri(ch).includes(((m % 12) + 12) % 12);
+      const stepFrom = (ch, m, dir) => { let x = m; do { x += dir; } while (!isT(ch, x)); return x; };
+      const up = prevMidi == null ? true : prevMidi < 64;   // 前の小節を高い所で終えたら下がる、低い所なら上がる
+      const results = [];
+      for (let tries = 0; tries < count * 6 && results.length < count; tries++) {
+        const dir = up ? 1 : -1;
+        const ch0 = segs[0].chord;
+        let start;
+        if (prevMidi == null) {
+          const opts = []; for (let m = 47; m <= 57; m++) if (isT(ch0, m)) opts.push(m);
+          start = opts[Math.floor(Math.random() * opts.length)];
+        } else {
+          // 前の音から、進む向きの隣のトライアドの音（同じ音にはしない）
+          start = stepFrom(ch0, prevMidi, dir);
+          if (Math.random() < 0.3) start = stepFrom(ch0, start, dir);
+        }
+        const ms = [start];
+        segs.forEach((sg, h) => {
+          const n = segs.length === 2 ? 4 : 8;
+          while (ms.length < (h + 1) * n) ms.push(stepFrom(sg.chord, ms[ms.length - 1], dir));
+        });
+        if (ms.some(m => m < LO || m > HI)) continue;
+        const base = 60 + segs[0].chord.rootPc;
+        results.push({ cat: "Triad updown", multi: true, authentic: true, w: 2, p: ms.map(() => "8"), d: ms.map(mm => "s" + (mm - base)),
+          hint: `トライアド（R・3・5）を8分で${up ? "上行" : "下行"}${segs.length === 2 ? "（コードが変わっても同じ向き）" : ""}` });
+      }
+      // 音域に収まらないとき（上がり切れない・下がり切れない）は、低い／高い所から始め直す
+      if (!results.length && !retry) return makeTriadUpDownCells(segs, up ? 46 : 78, count, true);
+      return results;
+    };
+
     // Lv1（リズムを借りないとき）：トライアド（R・3・5）を8分で埋め、各コードの最後の8分は次のコードのトライアドの音へのアプローチ・ノート
     const makeTriadEighthCells = (segs, nextRaw, prevMidi, count = 6) => {
       if (!segs.length || segs.length > 2) return [];
@@ -5291,7 +5332,9 @@
     };
     function App() {
       const [category, setCategory] = useState("ALL");
-      const [borrowRhythm, setBorrowRhythm] = useState(true);  // Lv1でJazz Phraseのリズムを借りる
+      // Lv1 トライアドの段階：1＝単純な上下（8分で上がって、小節が変わると下がる）、2＝8分で埋めて次のコードへアプローチ、3＝Jazz Phrase のリズムを借りる
+      const [triadLevel, setTriadLevel] = useState(3);
+      const borrowRhythm = triadLevel === 3;
       const [useRests, setUseRests] = useState(true);          // Lv3・Lv4で休符・伸ばしを入れる
       const [lageDensity, setLageDensity] = useState("mid");   // Lv5の和音の量
       const [msFocus, setMsFocus] = useState("both");
@@ -5728,7 +5771,11 @@
               }
 
               // Lv1（リズムを借りない）：トライアドの8分で埋めて、次のコードへのアプローチ・ノートで終わる
-              if (category === "LV1" && !borrowRhythm && !spanNow && !isMultiBar) {
+              if (category === "LV1" && triadLevel === 1 && !spanNow && !isMultiBar) {
+                const tc = makeTriadUpDownCells(barSegs, prevLastMidi);
+                if (tc.length) pool = tc;
+              }
+              if (category === "LV1" && triadLevel === 2 && !spanNow && !isMultiBar) {
                 const tc = makeTriadEighthCells(barSegs, chords[(globalMeasureIdx + 1) % chords.length], prevLastMidi);
                 if (tc.length) pool = tc;
               }
@@ -6246,7 +6293,7 @@
 
       useEffect(() => {
         generateEtude();
-      }, [category, allow16th, currentSong, chords, borrowRhythm, useRests, lageDensity, msFocus, choruses, themeOn]);
+      }, [category, allow16th, currentSong, chords, triadLevel, useRests, lageDensity, msFocus, choruses, themeOn]);
 
       // メロディの入っていない曲に切り替えたら、コードメロディのモードから外す
       useEffect(() => {
@@ -6770,12 +6817,15 @@
               )}
 
               {category === "LV1" && (
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-sm transition hover:bg-slate-50"
-                  title="Jazz Phrase（Lv2）のリズムと上下の形を借りて、音だけトライアドにします">
-                  <input type="checkbox" checked={borrowRhythm} onChange={(e) => setBorrowRhythm(e.target.checked)}
-                    className="w-3.5 h-3.5 text-amber-500 rounded border-slate-300 focus:ring-0 cursor-pointer" />
-                  <span>リズムをJazz Phraseから借りる<span className="text-slate-400 font-normal">（オフ：8分で埋めて次のコードへアプローチ）</span></span>
-                </label>
+                <div className="flex items-center gap-1 text-xs font-bold text-slate-700 bg-white px-2 py-1 rounded-xl border border-slate-200 shadow-sm">
+                  <span className="px-1">トライアド</span>
+                  {[[1, "1 上下", "8分で上がって、小節が変わると下がる（始める音はランダム）"],
+                    [2, "2 8分＋アプローチ", "8分で埋めて、最後の音で次のコードへアプローチ"],
+                    [3, "3 ジャズのリズム", "Jazz Phrase（Lv2）のリズムと上下の形を借りて、音だけトライアドに"]].map(([v, lb, tt]) => (
+                    <button key={v} onClick={() => setTriadLevel(v)} title={tt}
+                      className={"px-2 py-1 rounded-lg " + (triadLevel === v ? "bg-amber-500 text-white" : "bg-white text-slate-600 hover:bg-slate-50")}>{lb}</button>
+                  ))}
+                </div>
               )}
 
               <div className="flex flex-wrap bg-slate-100 p-1 rounded-xl border border-slate-200">
