@@ -3041,28 +3041,31 @@
     // Lv1 段階1：トライアド（R・3・5）を8分で上下（ベース版と同じ）
     //  最初は R・3・5 × 上・下 の6通りからランダムに。音域の端まで来たらそこで向きを変え、
     //  小節をまたぐときは今の向きのまま続ける（下降の途中なら次の小節も下降、次のトライアドの隣の音から）
-    const makeTriadUpDownCells = (segs, prevMidi, prevDir) => {
+    const makeTriadUpDownCells = (segs, prevMidi, prevDir, sub = false, open = false) => {
       if (!segs.length || segs.length > 2) return [];
       const LO = SOLO_MIN_MIDI + 1, HI = SOLO_MAX_MIDI;   // ソロの音域（G2〜G5）。ここまで来たら折り返す
       const tri = (ch) => {
         const q = chordQuality(ch.name);
         const third = (ch.isMinor || ch.isDim || q === "hdim" || q === "dim") ? 3 : 4;
         const fifth = (q === "dim" || q === "hdim") ? 6 : (/aug|\+|#5/.test(ch.name || "") ? 8 : 7);
+        if (sub) { const sb = subOf3rd(ch); if (sb) return open ? sb.tones.slice(0, 3) : sb.tones; }   // オープンのときは3度上のトライアド（3音）
         return [[0, "R"], [third, "3rd"], [fifth, "5th"]].map(([iv, nm]) => ({ pc: (ch.rootPc + iv) % 12, nm }));
       };
       const toneOf = (ch, m) => tri(ch).find(t => t.pc === ((m % 12) + 12) % 12);
-      const stepFrom = (ch, m, dir) => { let x = m; do { x += dir; } while (!toneOf(ch, x)); return x; };
+      const step1 = (ch, m, dir) => { let x = m; do { x += dir; } while (!toneOf(ch, x)); return x; };
+      // オープン：トライアドの音を1つ飛ばしに進む（R→5→3→R…＝5度と6度の間隔）
+      const stepFrom = (ch, m, dir) => open ? step1(ch, step1(ch, m, dir), dir) : step1(ch, m, dir);
       const ch0 = segs[0].chord;
       let dir, start, how;
       if (prevMidi != null && prevDir) {
         dir = prevDir;
-        start = stepFrom(ch0, prevMidi, dir);
-        if (start < LO || start > HI) { dir = -dir; start = stepFrom(ch0, prevMidi, dir); }
+        start = step1(ch0, prevMidi, dir);   // 小節の変わり目は隣の音へ（オープンでも）
+        if (start < LO || start > HI) { dir = -dir; start = step1(ch0, prevMidi, dir); }
         how = "続き";
       } else {
         // 6通り：R・3・5 のどれから、上か下か
         dir = Math.random() < 0.5 ? 1 : -1;
-        const t = tri(ch0)[Math.floor(Math.random() * 3)];
+        const tt = tri(ch0), t = tt[Math.floor(Math.random() * tt.length)];
         const opts = []; for (let m = LO; m <= HI; m++) if (((m % 12) + 12) % 12 === t.pc) opts.push(m);
         // 前の音があれば、それに近い高さ（同じ音は避ける）。なければ音域のどこからでも
         const near = prevMidi != null ? opts.filter(m => m !== prevMidi).sort((a, b) => Math.abs(a - prevMidi) - Math.abs(b - prevMidi)).slice(0, 2) : opts;
@@ -3085,15 +3088,126 @@
       // 1音目のすぐ後で折り返したときは、実際に進んだ向きで書く
       if (ms.length > 1 && Math.sign(ms[1] - ms[0]) !== dir) { dir = Math.sign(ms[1] - ms[0]); turns.shift(); }
       return [{ cat: "Triad updown", multi: true, authentic: true, w: 2, p: ms.map(() => "8"), d: ms.map(mm => "s" + (mm - base)), udEndDir: d, absStart: start,
-        hint: `トライアドを8分で${dirName(dir)}：${t0 ? t0.nm : ""}から${turns.length ? `（${turns[0]}で折り返して${dirName(-dir)}）` : ""}${how === "続き" ? "・前の小節の続き" : ""}` }];
+        hint: `${open ? "オープン（1つ飛ばし＝5度・6度）の" : ""}${sub && subOf3rd(ch0) ? `代理：${segs.map(sg => `${sg.chord.name}→${subOf3rd(sg.chord) ? subOf3rd(sg.chord).name : sg.chord.name}`).join("・")}（${open ? "3・5・7" : "3・5・7・9"}）` : "トライアド"}を8分で${dirName(dir)}：${t0 ? t0.nm : ""}から${turns.length ? `（${turns[0]}で折り返して${dirName(-dir)}）` : ""}${how === "続き" ? "・前の小節の続き" : ""}` }];
+    };
+
+    // ── オープン・トライアド（どの段階にもかけられるスイッチ）──
+    //  クローズ・トライアドの真ん中の音を1オクターブ上げた形＝5度と6度の組み合わせ（ルート形 R-5-3、第1転回 3-R-5、第2転回 5-3-R）
+    //  代理と一緒のときは、3度から積んだトライアド（3・5・7）を開く（3音の形なので9thは入らない）
+    const openTriadOf = (ch, sub) => {
+      const q = chordQuality(ch.name);
+      const third = (ch.isMinor || ch.isDim || q === "hdim" || q === "dim") ? 3 : 4;
+      const fifth = (q === "dim" || q === "hdim") ? 6 : (/aug|\+|#5/.test(ch.name || "") ? 8 : 7);
+      if (sub && subOf3rd(ch)) {
+        const sb = subOf3rd(ch), r = sb.tones[0].pc;
+        const nm = sb.name.replace(/m7\(♭5\)|m\(△7\)|m7|△7/, (k) => ({ "△7": "", "m7(♭5)": "dim", "m(△7)": "m", "m7": "m" })[k]);
+        return { root: r, ivs: sb.tones.slice(0, 3).map(t => ((t.pc - r) % 12 + 12) % 12), name: `${nm}（${ch.name}の代理）` };
+      }
+      return { root: ch.rootPc, ivs: [0, third, fifth], name: ch.name };
+    };
+    // 開いた形を順につないだ「はしご」（R→5→3→R…と1つ飛ばしに積む）。parity で2通り（どちらも5度・6度の間隔）
+    const openLadderOffsets = (ch, sub, parity = 0) => {
+      const ot = openTriadOf(ch, sub), close = [];
+      for (let k = -3; k <= 6; k++) ot.ivs.forEach(t => close.push(((ot.root - ch.rootPc + 12) % 12) + t + 12 * k));
+      close.sort((a, b) => a - b);
+      return close.filter((_, i) => i % 2 === parity);
+    };
+    const openVoicings = (ch, sub, LO, HI) => {
+      const ot = openTriadOf(ch, sub), rp = ot.root, iv = ot.ivs, out = [];
+      const pc = (m) => ((m - rp) % 12 + 12) % 12;
+      for (let low = LO; low <= HI; low++) for (let inv = 0; inv < 3; inv++) {
+        if (pc(low) !== iv[inv]) continue;
+        const a = low; let b = a; do { b++; } while (pc(b) !== iv[(inv + 1) % 3]);
+        let c = b; do { c++; } while (pc(c) !== iv[(inv + 2) % 3]);
+        const v = [a, c, b + 12];   // 真ん中を1オクターブ上へ
+        if (v[2] <= HI) out.push({ v, inv });
+      }
+      return out;
+    };
+    const OPEN_INV = ["ルート形", "第1転回", "第2転回"];
+    // 段階2＋オープン：開いた形を8分で（3音ずつ、拍をまたいで流れる）、各コードの最後の8分は次のコードへのアプローチ・ノート
+    const makeOpenEighthCells = (segs, nextRaw, prevMidi, sub = false, count = 5) => {
+      if (!segs.length || segs.length > 2) return [];
+      const LO = SOLO_MIN_MIDI + 1, HI = SOLO_MAX_MIDI;
+      const nextChord = nextRaw ? parseChord(String(nextRaw).split(/\s+/).filter(Boolean)[0]) : null;
+      const isTone = (ch, m) => { const ot = openTriadOf(ch, sub); return ot.ivs.includes(((m - ot.root) % 12 + 12) % 12); };
+      const ORDERS = [[[0, 1, 2], "低→中→高"], [[2, 1, 0], "高→中→低"], [[0, 2, 1], "低→高→中"], [[1, 0, 2], "中→低→高"]];
+      const results = [];
+      for (let tries = 0; tries < count * 8 && results.length < count; tries++) {
+        const [ord, ordName] = ORDERS[Math.floor(Math.random() * ORDERS.length)];
+        const ms = [], used = [], words = [];
+        let ok = true, top = null;
+        segs.forEach((sg, h) => {
+          if (!ok) return;
+          const ch = sg.chord, N = segs.length === 2 && h === 0 ? segs[1].chord : (nextChord || ch);
+          const need = (segs.length === 2 ? 4 : 8) - 1;   // 最後の1音はアプローチ
+          const vs = openVoicings(ch, sub, LO, HI);
+          const line = [];
+          while (line.length < need) {
+            let cand;
+            if (top == null) {
+              // 最初の形：前の音（アプローチ・ノート）から半音・全音で入れる形を優先
+              const ref = prevMidi != null ? prevMidi : 62;
+              const res = prevMidi != null ? vs.filter(x => { const d = Math.abs(x.v[ord[0]] - ref); return d >= 1 && d <= 2; }) : [];
+              cand = res.length ? res : vs.map(x => ({ x, d: Math.abs(x.v[ord[0]] - ref) })).sort((p, q) => p.d - q.d).slice(0, 3).map(o => o.x);
+            } else {
+              cand = vs.filter(x => x.v[2] !== top && Math.abs(x.v[2] - top) <= 5);   // トップの音が近く動く形
+              if (!cand.length) cand = vs.filter(x => Math.abs(x.v[2] - top) <= 7);
+            }
+            if (!cand.length) { ok = false; break; }
+            const pick = cand[Math.floor(Math.random() * cand.length)];
+            top = pick.v[2];
+            ord.forEach(k => { if (line.length < need) line.push(pick.v[k]); });
+            used.push(`${openTriadOf(ch, sub).name} ${OPEN_INV[pick.inv]}`);
+          }
+          if (!ok) return;
+          const last = line[line.length - 1];
+          const tg = [];
+          for (let m = last - 5; m <= last + 5; m++) if (m !== last && m >= LO && m <= HI && isTone(N, m)) tg.push(m);
+          if (!tg.length) { ok = false; return; }
+          const Tn = tg[Math.floor(Math.random() * tg.length)];
+          const kinds = [[-1, "半音下から"], [1, "半音上から"], [-1, "半音下から"], [-2, "全音下から"], [2, "全音上から"]].filter(([k]) => { const a = Tn + k; return a !== last && !isTone(N, a) && a >= LO - 1 && a <= HI + 1; });
+          if (!kinds.length) { ok = false; return; }
+          const kd = kinds[Math.floor(Math.random() * kinds.length)];
+          line.push(Tn + kd[0]);
+          ms.push(...line);
+          words.push(`${N.name}へ${kd[1]}`);
+          top = null;   // 次のコードは、アプローチした音の近くから入り直す
+        });
+        if (!ok || ms.some((m, i) => i > 0 && m === ms[i - 1])) continue;
+        const base = 60 + segs[0].chord.rootPc, uniq = [...new Set(used)];
+        results.push({ cat: "Triad open", multi: true, authentic: true, w: 2, p: ms.map(() => "8"), d: ms.map(mm => "s" + (mm - base)),
+          hint: `オープン・トライアド${sub ? "（代理：3度上のトライアドを開く）" : ""}を8分で${ordName}（3音ずつ拍をまたぐ）：${uniq.slice(0, 3).join("→")}${uniq.length > 3 ? "…" : ""}。最後は${words.join("、")}のアプローチ・ノート。指板は1本飛ばしの弦（4・2・1弦、5・3・2弦）で` });
+      }
+      return results;
     };
 
     // Lv1（リズムを借りないとき）：トライアド（R・3・5）を8分で埋め、各コードの最後の8分は次のコードのトライアドの音へのアプローチ・ノート
-    const makeTriadEighthCells = (segs, nextRaw, prevMidi, count = 6) => {
+    // 代理トライアド：コードの3度から積んだ和音（3・5・7・9）。C△7→Em7、Cm7→E♭△7、C7→Eø、Cø→E♭m(△7)
+    const subOf3rd = (ch) => {
+      const q = chordQuality(ch.name);
+      if (q === "dim") return null;
+      const minor3 = ch.isMinor || q === "hdim";
+      const t3 = minor3 ? 3 : 4;
+      const sev = (q === "maj") ? 11 : 10;
+      const fifth = q === "hdim" ? 6 : 7;
+      const tones = [[t3, minor3 ? "♭3" : "3rd"], [fifth, fifth === 6 ? "♭5" : "5th"], [sev, sev === 11 ? "7th" : "♭7"], [2, "9th"]];
+      const kind = q === "maj" ? "m7" : (q === "min" ? "△7" : (q === "dom" ? "m7(♭5)" : "m(△7)"));
+      return { name: PC_NAMES[(ch.rootPc + t3) % 12] + kind, tones: tones.map(([iv, nm]) => ({ pc: (ch.rootPc + iv) % 12, nm })) };
+    };
+    // 代理の音（ルートからの半音、オクターブ違いも含めて並べる）：snapToTriad に渡す用
+    const subTonesOffsets = (ch) => {
+      const sb = subOf3rd(ch); if (!sb) return triadTones(ch);
+      const ivs = sb.tones.map(t => ((t.pc - ch.rootPc) % 12 + 12) % 12), out = [];
+      for (let k = -2; k <= 5; k++) ivs.forEach(t => out.push(t + 12 * k));
+      return out.sort((a, b) => a - b);
+    };
+    const makeTriadEighthCells = (segs, nextRaw, prevMidi, count = 6, sub = false) => {
       if (!segs.length || segs.length > 2) return [];
       const chordAtHalf = (h) => (segs.length === 2 ? segs[h] : segs[0]).chord;
       const nextChord = nextRaw ? parseChord(String(nextRaw).split(/\s+/).filter(Boolean)[0]) : null;
       const triad = (ch) => {
+        if (sub) { const sb = subOf3rd(ch); if (sb) return sb.tones; }
         const q = chordQuality(ch.name);
         const third = (ch.isMinor || ch.isDim || q === "hdim" || q === "dim") ? 3 : 4;
         const fifth = (q === "dim" || q === "hdim") ? 6 : (/aug|\+|#5/.test(ch.name || "") ? 8 : 7);
@@ -3150,7 +3264,9 @@
         if (!ok || ms.some((v, i) => i > 0 && v === ms[i - 1])) continue;
         const base = 60 + segs[0].chord.rootPc;
         results.push({ cat: "Triad 8th approach", multi: true, authentic: true, w: 2, p: ms.map(() => "8"), d: ms.map(mm => "s" + (mm - base)),
-          hint: `トライアドを8分で（R・3・5）。最後の音は${words.join("、")}のアプローチ・ノート` });
+          hint: sub
+            ? `代理：${segs.map(sg => { const sb = subOf3rd(sg.chord); return sb ? `${sg.chord.name}→${sb.name}` : sg.chord.name; }).join("・")}（3度から積んで9thが入る：3・5・7・9）を8分で。最後の音は${words.join("、")}のアプローチ・ノート`
+            : `トライアドを8分で（R・3・5）。最後の音は${words.join("、")}のアプローチ・ノート` });
       }
       return results;
     };
@@ -3661,7 +3777,7 @@
       for (let k = -2; k <= 5; k++) [0, third, fifth].forEach(t => out.push(t + 12 * k));
       return out.sort((a, b) => a - b);
     };
-    const snapToTriad = (offs, tones) => {
+    const snapToTriad = (offs, tones, span = 10) => {
       // 元フレーズの「上がる・下がる・同じ」をそのまま、トライアドの隣の音への動きに置き換える。
       // 半音の動きが続いて音域が広がりすぎる場合は、上下10半音の枠で折り返す（同音連打にはしない）
       const res = [];
@@ -3679,16 +3795,21 @@
         // 大きな跳躍は元の音に近いトライアド音へ、小さな動きは隣のトライアド音へ
         const near = tones.reduce((b, t) => Math.abs(t - o + (offs[0] - res[0])) < Math.abs(b - o + (offs[0] - res[0])) ? t : b, tones[0]);
         let v = Math.abs(o - offs[i - 1]) >= 5 && Math.sign(near - prev) === dir ? near : (dir > 0 ? up(prev) : down(prev));
-        const lo = res[0] - 10, hi = res[0] + 10;
+        const lo = res[0] - span, hi = res[0] + span;
         if (v === undefined || v > hi || v < lo) v = dir > 0 ? down(prev) : up(prev);   // 枠を出るなら折り返す
         res.push(v);
       });
       return res;
     };
-    const makeTriadFromDonor = (donor, chord, degrees) => {
+    const makeTriadFromDonor = (donor, chord, degrees, sub = false, open = false) => {
       const offs = donor.d.map(dg => (degrees[dg] !== undefined ? degrees[dg] : 0));
-      const snapped = snapToTriad(offs, triadTones(chord));
-      return { cat: `Triad × ${donor.cat}`, p: donor.p, d: snapped.map(v => "s" + v), authentic: true, w: 2, borrowed: donor.cat };
+      // オープンのときは、開いた形のはしご（1つ飛ばし＝5度・6度）の上で、元フレーズの上下の形をなぞる
+      const snapped = open ? snapToTriad(offs, openLadderOffsets(chord, sub, Math.random() < 0.5 ? 0 : 1), 20)
+        : snapToTriad(offs, sub ? subTonesOffsets(chord) : triadTones(chord));
+      const sb = sub ? subOf3rd(chord) : null;
+      return { cat: `Triad × ${donor.cat}`, p: donor.p, d: snapped.map(v => "s" + v), authentic: true, w: 2, borrowed: donor.cat,
+        ...(open ? { hint: `オープン・トライアド（${openTriadOf(chord, sub).name}を5度・6度の間隔で）に、ジャズ・フレーズ（${donor.cat}）のリズムと上下の形を借りる` }
+          : sb ? { hint: `代理：${chord.name}→${sb.name}（3・5・7・9）の音で、ジャズ・フレーズ（${donor.cat}）のリズムと形を借りる` } : {}) };
     };
 
     // ── Lv3：バリー・ハリスの6thディミニッシュ・スケール ──
@@ -5343,6 +5464,8 @@
       const [category, setCategory] = useState("ALL");
       // Lv1 トライアドの段階：1＝単純な上下（8分で上がって、小節が変わると下がる）、2＝8分で埋めて次のコードへアプローチ、3＝Jazz Phrase のリズムを借りる
       const [triadLevel, setTriadLevel] = useState(3);
+      const [triadSub, setTriadSub] = useState(false);
+      const [triadOpen, setTriadOpen] = useState(false);   // オープン・トライアド：どの段階でも、トライアドを開いた形（5度と6度）で   // 代理（3度上）：どの段階でも、コードの3度から積んだ和音（3・5・7・9）に置き換える
       const borrowRhythm = triadLevel === 3;
       const [useRests, setUseRests] = useState(true);          // Lv3・Lv4で休符・伸ばしを入れる
       const [lageDensity, setLageDensity] = useState("mid");   // Lv5の和音の量
@@ -5771,22 +5894,29 @@
                 const deg1 = getChordDegrees(chord1);
                 const picks = [];
                 for (let k = 0; k < 24 && donors.length && picks.length < 12; k++) {
-                  const tc = makeTriadFromDonor(donors[Math.floor(Math.random() * donors.length)], chord1, deg1);
+                  const tc = makeTriadFromDonor(donors[Math.floor(Math.random() * donors.length)], chord1, deg1, triadSub, triadOpen);
                   if (!isMonotonePhrase(tc.d)) picks.push(tc);   // トライアドに寄せた結果2音の往復になったものは捨てる
                 }
                 // 借りたリズムを中心に、元のトライアド音形も少し残す
                 const plain = pool.slice().sort(() => Math.random() - 0.5).slice(0, 4);
                 const real = pool.filter(c => c.cat.includes("ATTYA"));   // ラーゲの実フレーズ（トライアド）は必ず残す
-                if (picks.length) pool = [...picks, ...plain.filter(c => !real.includes(c)), ...real];
+                if (picks.length) pool = (triadSub || triadOpen) ? picks : [...picks, ...plain.filter(c => !real.includes(c)), ...real];   // 代理のときは借りたリズムのものだけ（元のトライアド音形は代理にならないので）
               }
 
               // Lv1（リズムを借りない）：トライアドの8分で埋めて、次のコードへのアプローチ・ノートで終わる
               if (category === "LV1" && triadLevel === 1 && !spanNow && !isMultiBar) {
-                const tc = makeTriadUpDownCells(barSegs, prevLastMidi, triadDir);
+                const tc = makeTriadUpDownCells(barSegs, prevLastMidi, triadDir, triadSub, triadOpen);
+                if (tc.length) pool = tc;
+              }
+              // 段階3＋代理で、1小節に2コード（リズムを借りられない小節）：段階2の形（8分＋アプローチ）を代理の音で
+              if (category === "LV1" && triadLevel === 3 && (triadSub || triadOpen) && c2Str && !spanNow && !isMultiBar) {
+                const tc = triadOpen ? makeOpenEighthCells(barSegs, chords[(globalMeasureIdx + 1) % chords.length], prevLastMidi, triadSub)
+                  : makeTriadEighthCells(barSegs, chords[(globalMeasureIdx + 1) % chords.length], prevLastMidi, 6, true);
                 if (tc.length) pool = tc;
               }
               if (category === "LV1" && triadLevel === 2 && !spanNow && !isMultiBar) {
-                const tc = makeTriadEighthCells(barSegs, chords[(globalMeasureIdx + 1) % chords.length], prevLastMidi);
+                const tc = triadOpen ? makeOpenEighthCells(barSegs, chords[(globalMeasureIdx + 1) % chords.length], prevLastMidi, triadSub)
+                  : makeTriadEighthCells(barSegs, chords[(globalMeasureIdx + 1) % chords.length], prevLastMidi, 6, triadSub);
                 if (tc.length) pool = tc;
               }
 
@@ -6305,7 +6435,7 @@
 
       useEffect(() => {
         generateEtude();
-      }, [category, allow16th, currentSong, chords, triadLevel, useRests, lageDensity, msFocus, choruses, themeOn]);
+      }, [category, allow16th, currentSong, chords, triadLevel, triadSub, triadOpen, useRests, lageDensity, msFocus, choruses, themeOn]);
 
       // メロディの入っていない曲に切り替えたら、コードメロディのモードから外す
       useEffect(() => {
@@ -6837,6 +6967,17 @@
                     <button key={v} onClick={() => setTriadLevel(v)} title={tt}
                       className={"px-2 py-1 rounded-lg " + (triadLevel === v ? "bg-amber-500 text-white" : "bg-white text-slate-600 hover:bg-slate-50")}>{lb}</button>
                   ))}
+                  <span className="mx-1 text-slate-300">|</span>
+                  <button onClick={() => setTriadSub(v => !v)}
+                    title="どの段階でも、トライアドをコードの3度から積んだ和音に置き換える（C△7→Em7、Cm7→E♭△7、C7→Em7(♭5)：3・5・7・9で9thが入る）。オープンは3音の形なので3度上のトライアド（3・5・7）"
+                    className={"px-2 py-1 rounded-lg border " + (triadSub ? "bg-violet-500 text-white border-violet-500" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50")}>
+                    代理（3度上）{triadSub ? "：オン" : "：オフ"}
+                  </button>
+                  <button onClick={() => setTriadOpen(v => !v)}
+                    title="どの段階でも、トライアドを開いた形（ルート形 R-5-3、第1転回 3-R-5、第2転回 5-3-R＝5度と6度の間隔）で弾く。2はトップの音が近く動くように形をつなぎ、3はジャズ・フレーズの上下の形を開いた形のはしごでなぞる"
+                    className={"px-2 py-1 rounded-lg border " + (triadOpen ? "bg-sky-500 text-white border-sky-500" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50")}>
+                    オープン{triadOpen ? "：オン" : "：オフ"}
+                  </button>
                 </div>
               )}
 
