@@ -5709,7 +5709,15 @@
                     const order = trebleMidi.map((m, i) => [m, (chordSpells && chordSpells[i]) || undefined]).sort((a, b) => a[0] - b[0]);
                     // 和音からタイで次の音へつながるときは、五線譜ではタイでつながる一番上の音（メロディ）だけを書く
                     // （五線譜の描画は和音の中の音ごとのタイを正しく描けず、宙に浮いた長い線になるため。TABには和音のまま出す）
-                    abcNote = tieOut ? midiToAbcByKey(writtenMidi, currentSong.key, measureAccRef, spell)
+                    //  ただし次も同じ和音（全部の音が続く）なら、和音のまま和音全体にタイを付ける（同じ高さどうしがつながる）
+                    let sameChordNext = false;
+                    if (tieOut) {
+                      const nb = currentSong.transcriptionBars ? currentSong.transcriptionBars[globalMeasureIdx + 1] : null;
+                      const nx = evIdx + 1 < barEvents.length ? barEvents[evIdx + 1] : (nb ? nb[0] : null);
+                      const nm = nx && nx[1] != null && !String(nx[0]).startsWith("z") ? (Array.isArray(nx[1]) ? nx[1] : [nx[1]]).map(clampReal) : [];
+                      sameChordNext = order.every(([m]) => nm.includes(clampReal(m)));
+                    }
+                    abcNote = (tieOut && !sameChordNext) ? midiToAbcByKey(writtenMidi, currentSong.key, measureAccRef, spell)
                       : "[" + order.map(([m, sp]) => midiToAbcByKey(clampReal(m) + 12, currentSong.key, measureAccRef, sp || undefined)).join("") + "]";
                   } else {
                     abcNote = midiToAbcByKey(writtenMidi, currentSong.key, measureAccRef, spell);
