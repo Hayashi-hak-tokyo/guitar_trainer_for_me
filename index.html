@@ -3161,14 +3161,14 @@
             // ナンバー：開始の度数から4音。上行は 1→3→5→7…、下行は 7→5→3→1…
             const startIdx = opt.start === "rand" || opt.start == null ? Math.floor(Math.random() * 4) : [1, 3, 5, 7].indexOf(opt.start);
             const dir = opt.dir === "down" ? -1 : (opt.dir === "alt" ? (opt.barIdx % 2 ? -1 : 1) : 1);
-            const n = half ? (h === 0 ? 4 : 1) : 4;
+            const n = 4;   // 1小節に2コードのときも、各コード4音（8分）ずつ
             let m = ctNearest(T[startIdx], ref + (dir > 0 ? -2 : 2), LO + (dir > 0 ? 0 : 10), HI - (dir > 0 ? 10 : 0));
             if (m == null) { ok = false; return; }
             const seq = [m];
             let k = startIdx;
             while (seq.length < n) { k = (k + dir + 4) % 4; let x = seq[seq.length - 1]; do { x += dir; } while (((x % 12) + 12) % 12 !== T[k]); seq.push(x); }
             ms.push(...seq);
-            if (half) p.push(...(h === 0 ? ["8", "8", "8", "8"] : ["2"]));
+            if (half) p.push("8", "8", "8", "8");
             else p.push("8", "8", "8", "2.5");
             words.push(`${ch.name}：${CT_NUM[startIdx]}から${dir > 0 ? "上行" : "下行"}（${seq.map((_, i) => [1, 3, 5, 7][((startIdx + dir * i) % 4 + 4) % 4]).join("-")}）`);
             ref = seq[0];
