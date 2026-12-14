@@ -3110,6 +3110,158 @@
         hint: `${open ? "オープン（1つ飛ばし＝5度・6度）の" : ""}${sub && subOf3rd(ch0) ? `代理：${segs.map(sg => `${sg.chord.name}→${subOf3rd(sg.chord) ? subOf3rd(sg.chord).name : sg.chord.name}`).join("・")}（${open ? "3・5・7" : "3・5・7・9"}）` : "トライアド"}を8分で${dirName(dir)}：${t0 ? t0.nm : ""}から${turns.length ? `（${turns[0]}で折り返して${dirName(-dir)}）` : ""}${how === "続き" ? "・前の小節の続き" : ""}` }];
     };
 
+    // ══ Chord Tone モード（藤井進一さんの練習をもとに）══
+    //  Lv1 ナンバー・エクササイズ：1・3・5・7 のどこから始めても4音（8分）で上行／下行（＋2分で伸ばす）
+    //  Lv2 7th→3rd：各コードで 3rd と 7th だけ（2分音符）。7th は次のコードの 3rd へ半音・全音で
+    //  Lv3 3157：4分で 3→1→5→7。7th を次のコードの 3rd の近くに置いて小節をなめらかに連結（特に4度進行）
+    //  Lv4 Lv3 をもっと音楽的に：小節の頭は 3rd、終わりは 7th（→次の 3rd）を守り、間はコードトーンで自由に（リズムもいろいろ）
+    const ctTones = (ch) => {
+      const q = chordQuality(ch.name), nm = String(ch.name || "");
+      let t;
+      if (q === "dim") t = [0, 3, 6, 9];
+      else if (q === "hdim") t = [0, 3, 6, 10];
+      else if (q === "min") t = /maj|M7|△/.test(nm.replace(/^[A-G][#b]?m/, "")) ? [0, 3, 7, 11] : (/m6/.test(nm) ? [0, 3, 7, 9] : [0, 3, 7, 10]);
+      else if (q === "dom") t = [0, 4, /#5|\+|aug/.test(nm) ? 8 : (/b5/.test(nm) ? 6 : 7), 10];
+      else t = /6/.test(nm) && !/maj7|M7|△7/.test(nm) ? [0, 4, 7, 9] : [0, 4, 7, 11];
+      return t.map(iv => (ch.rootPc + iv) % 12);   // [R, 3, 5, 7] のピッチクラス
+    };
+    const CT_NUM = ["R", "3rd", "5th", "7th"];
+    const CT_CENTER = 64;
+    const ctNearest = (pc, ref, lo, hi) => { let best = null; for (let m = lo; m <= hi; m++) if (((m % 12) + 12) % 12 === pc && (best == null || Math.abs(m - ref) < Math.abs(best - ref))) best = m; return best; };
+    const makeChordToneCells = (lv, segs, nextRaw, prevMidi, opt = {}) => {
+      if (!segs.length || segs.length > 2) return [];
+      const LO = SOLO_MIN_MIDI + 1, HI = SOLO_MAX_MIDI;
+      const nextChord = nextRaw ? parseChord(String(nextRaw).split(/\s+/).filter(Boolean)[0]) : null;
+      const chs = segs.map(sg => sg.chord);
+      const nextOf = (h) => (h === 0 && chs.length === 2 ? chs[1] : (nextChord || chs[h]));
+      const out = [];
+      const tries = lv >= 4 ? 12 : 1;
+      for (let t = 0; t < tries && out.length < (lv >= 4 ? 4 : 1); t++) {
+        const ms = [], p = [], words = [];
+        let ref = prevMidi != null ? prevMidi : 60 + Math.floor(Math.random() * 8);
+        let ok = true;
+        chs.forEach((ch, h) => {
+          if (!ok) return;
+          const T = ctTones(ch), N = nextOf(h), Tn = ctTones(N);
+          const half = chs.length === 2;
+          // 3rd：前の音（＝前のコードの7th）から一番近い所
+          const third = ctNearest(T[1], ref, LO, HI - 5);
+          // 7th：次のコードの 3rd に一番近づく高さ（3rd から1オクターブ以内）
+          const sevenFor = (from) => {
+            let best = null;
+            for (let m = Math.max(LO, from - 12); m <= Math.min(HI, from + 12); m++) {
+              if (((m % 12) + 12) % 12 !== T[3]) continue;
+              // 次の 3rd への近さ＋音域の真ん中（E4あたり）から離れすぎないこと（下へ下へと沈んでいかないように）
+              const n3 = ctNearest(Tn[1], m, LO, HI), dd = Math.abs(n3 - m) + Math.abs(m - from) * 0.15 + Math.abs(n3 - CT_CENTER) * 0.35;
+              if (best == null || dd < best.dd) best = { m, dd, n3 };
+            }
+            return best;
+          };
+          if (lv === 1) {
+            // ナンバー：開始の度数から4音。上行は 1→3→5→7…、下行は 7→5→3→1…
+            const startIdx = opt.start === "rand" || opt.start == null ? Math.floor(Math.random() * 4) : [1, 3, 5, 7].indexOf(opt.start);
+            const dir = opt.dir === "down" ? -1 : (opt.dir === "alt" ? (opt.barIdx % 2 ? -1 : 1) : 1);
+            const n = half ? (h === 0 ? 4 : 1) : 4;
+            let m = ctNearest(T[startIdx], ref + (dir > 0 ? -2 : 2), LO + (dir > 0 ? 0 : 10), HI - (dir > 0 ? 10 : 0));
+            if (m == null) { ok = false; return; }
+            const seq = [m];
+            let k = startIdx;
+            while (seq.length < n) { k = (k + dir + 4) % 4; let x = seq[seq.length - 1]; do { x += dir; } while (((x % 12) + 12) % 12 !== T[k]); seq.push(x); }
+            ms.push(...seq);
+            if (half) p.push(...(h === 0 ? ["8", "8", "8", "8"] : ["2"]));
+            else p.push("8", "8", "8", "2.5");
+            words.push(`${ch.name}：${CT_NUM[startIdx]}から${dir > 0 ? "上行" : "下行"}（${seq.map((_, i) => [1, 3, 5, 7][((startIdx + dir * i) % 4 + 4) % 4]).join("-")}）`);
+            ref = seq[0];
+            return;
+          }
+          if (lv === 5) {
+            // 3579：コードの3度から積んだ和音（代理：Fm7→A♭△7、B♭7→Dm7(♭5)…）の音 3・5・7・9 だけを8分で。
+            //  4音ずつのまとまり（上行・下行・ジグザグ）をつなぎ、次のまとまりは前の音のすぐ近くから
+            const sb = subOf3rd(ch);
+            const pcs = sb ? sb.tones.map(x => x.pc) : T;
+            const NM = sb ? sb.tones.map(x => x.nm) : CT_NUM;
+            const lad = []; for (let m = LO; m <= HI; m++) if (pcs.includes(((m % 12) + 12) % 12)) lad.push(m);
+            const groups = half ? 1 : 2;
+            // 形：まっすぐ上行・下行が中心（エチュードの多く）、ときどき1つ飛ばして戻る形
+            const SHAPES = [[0, 1, 2, 3], [0, 1, 2, 3], [0, 1, 2, 3], [0, -1, -2, -3], [0, -1, -2, -3], [0, -1, -2, -3], [0, 2, 1, 3], [0, -2, -1, -3]];
+            for (let g = 0; g < groups; g++) {
+              // 前の音から一番近い（同じ音でない）はしごの音から
+              let si = 0, bd = 1e9;
+              lad.forEach((m, i) => { const d = Math.abs(m - ref); if (m !== ref && d < bd) { bd = d; si = i; } });
+              // 音域の真ん中へ戻る向きの形を選びやすく
+              const goUp = lad[si] < CT_CENTER ? Math.random() < 0.7 : Math.random() < 0.3;
+              const cands = SHAPES.filter(sh => (sh[3] > 0) === goUp && sh.every(o => lad[si + o] != null));
+              const sh = cands.length ? cands[Math.floor(Math.random() * cands.length)] : SHAPES.find(x => x.every(o => lad[si + o] != null));
+              if (!sh) { ok = false; return; }
+              sh.forEach(o => ms.push(lad[si + o]));
+              p.push("8", "8", "8", "8");
+              ref = lad[si + sh[3]];
+            }
+            words.push(`${ch.name}→${sb ? sb.name : ch.name}（${NM.join("・").replace("♭3", "3").replace("3rd", "3").replace("5th", "5").replace("♭5", "♭5").replace("7th", "7").replace("♭7", "7").replace("9th", "9")}）`);
+            return;
+          }
+          if (third == null) { ok = false; return; }
+          if (lv === 2 || (lv === 3 && half)) {
+            const sv = sevenFor(third);
+            if (!sv) { ok = false; return; }
+            ms.push(third, sv.m);
+            p.push(...(half ? ["4", "4"] : ["2", "2"]));
+            const gap = Math.abs(sv.n3 - sv.m);
+            words.push(`${ch.name}の7th→${N.name}の3rd（${gap === 0 ? "共通音" : gap === 1 ? "半音" : gap === 2 ? "全音" : gap + "半音"}）`);
+            ref = sv.m;
+            return;
+          }
+          if (lv === 3) {
+            // 3→1→5→7（1は3の下、5は1と7の間に近い所）
+            const root = ctNearest(T[0], third - 2, LO, third - 1) ?? ctNearest(T[0], third, LO, HI);
+            const sv = sevenFor(third);
+            if (!sv || root == null) { ok = false; return; }
+            let five = null;
+            for (let m = LO; m <= HI; m++) if (((m % 12) + 12) % 12 === T[2]) { const c = Math.abs(m - root) + Math.abs(sv.m - m); if (five == null || c < five.c) five = { m, c }; }
+            ms.push(third, root, five.m, sv.m);
+            p.push("4", "4", "4", "4");
+            const gap = Math.abs(sv.n3 - sv.m);
+            words.push(`${ch.name} 3-1-5-7 → ${N.name}の3rdへ${gap === 1 ? "半音" : gap === 2 ? "全音" : gap === 0 ? "共通音" : gap + "半音"}`);
+            ref = sv.m;
+            return;
+          }
+          // Lv4：頭は 3rd、終わりは 7th（次の 3rd へ）。間はコードトーンの上を自由に
+          const RH = half ? [["8", "8", "8", "8"], ["4", "8", "8"], ["8", "8", "4"], ["trip8", "trip8", "trip8", "4"]]
+            : [["4", "trip8", "trip8", "trip8", "8", "8", "8", "8"], ["8", "8", "8", "2.5"], ["8", "8", "8", "8", "8", "8", "8", "8"],
+               ["4", "8", "8", "4", "8", "8"], ["4.", "8", "4", "8", "8"], ["8", "8", "8", "8", "4", "8", "8"], ["8", "8", "4", "8", "8", "8", "8"], ["4", "8", "8", "8", "8", "4"]];
+          const rh = RH[Math.floor(Math.random() * RH.length)];
+          const sv = sevenFor(third);
+          if (!sv) { ok = false; return; }
+          const ladder = [];
+          for (let m = Math.max(LO, third - 9); m <= Math.min(HI, third + 12); m++) if (T.includes(((m % 12) + 12) % 12)) ladder.push(m);
+          const seq = [third];
+          let idx = ladder.indexOf(third);
+          for (let i = 1; i < rh.length - 1; i++) {
+            const remain = rh.length - 1 - i;
+            const tgtIdx = ladder.indexOf(sv.m);
+            let step = [-2, -1, 1, 2, 1, -1][Math.floor(Math.random() * 6)];
+            // 最後の 7th へ届くように、残りが少なくなったら 7th の方へ寄せる
+            if (tgtIdx >= 0 && Math.abs(tgtIdx - (idx + step)) > remain * 2) step = Math.sign(tgtIdx - idx) * 2;
+            let ni = Math.max(0, Math.min(ladder.length - 1, idx + step));
+            if (ladder[ni] === seq[seq.length - 1]) ni = Math.max(0, Math.min(ladder.length - 1, idx - step));
+            idx = ni; seq.push(ladder[idx]);
+          }
+          seq.push(sv.m);
+          if (seq.some((v, i) => i > 0 && v === seq[i - 1]) || Math.abs(seq[seq.length - 1] - seq[seq.length - 2]) > 9) { ok = false; return; }
+          ms.push(...seq); p.push(...rh);
+          const gap = Math.abs(sv.n3 - sv.m);
+          words.push(`${ch.name}：3rdで入り7thで抜ける→${N.name}の3rdへ${gap === 1 ? "半音" : gap === 2 ? "全音" : gap === 0 ? "共通音" : gap + "半音"}`);
+          ref = sv.m;
+        });
+        if (!ok || ms.some(m => m < LO || m > HI)) continue;
+        const base = 60 + chs[0].rootPc;
+        const head = lv === 1 ? "ナンバー・エクササイズ" : lv === 2 ? "7th→3rd" : lv === 3 ? "3157 連結" : lv === 4 ? "コードトーンで自由に（7th→3rd は守る）" : "3579 コードトーン・エチュード（3度から積んだ代理の音でソロ）";
+        out.push({ cat: "ChordTone Fujii " + head, multi: true, authentic: true, w: 2, p, d: ms.map(m => "s" + (m - base)), absStart: ms[0],
+          hint: `藤井進一「${head}」：${words.join("／")}` });
+      }
+      return out;
+    };
+
     // ── オープン・トライアド（どの段階にもかけられるスイッチ）──
     //  クローズ・トライアドの真ん中の音を1オクターブ上げた形＝5度と6度の組み合わせ（ルート形 R-5-3、第1転回 3-R-5、第2転回 5-3-R）
     //  代理と一緒のときは、3度から積んだトライアド（3・5・7）を開く（3音の形なので9thは入らない）
@@ -3770,6 +3922,8 @@
     // レベル付きモード：使ってよいフレーズの範囲を決める（Lv3〜5は次のステップで実装）
     const MODES = [
       { id: "ALL", label: "All Mix", desc: "すべてのフレーズ" },
+      { id: "CT", label: "Chord Tone", desc: "藤井進一さんのコードトーン練習：Lv1 ナンバー（どの音からでも4音の上下）、Lv2 7th→3rd、Lv3 3157 連結、Lv4 7th→3rd を守って自由に",
+        match: (c) => c.cat.startsWith("ChordTone") },
       { id: "LV1", label: "Lv1 Triad", desc: "トライアド・転回形・Drop 2/3",
         match: (c) => (c.cat.includes("Triad") && !c.cat.includes("TriadPair")) || c.cat.includes("Drop") },
       { id: "LV2", label: "Lv2 Bebop", desc: "クリスチャン・パーカー・コルトレーンのライン",
@@ -5483,6 +5637,10 @@
       const [category, setCategory] = useState("ALL");
       // Lv1 トライアドの段階：1＝単純な上下（8分で上がって、小節が変わると下がる）、2＝8分で埋めて次のコードへアプローチ、3＝Jazz Phrase のリズムを借りる
       const [triadLevel, setTriadLevel] = useState(3);
+      // Chord Tone モード：段階（1 ナンバー、2 7th→3rd、3 3157、4 自由）と、ナンバーの開始の度数・向き
+      const [ctLevel, setCtLevel] = useState(1);
+      const [ctStart, setCtStart] = useState(1);
+      const [ctDir, setCtDir] = useState("up");
       const [triadSub, setTriadSub] = useState(false);
       const [triadOpen, setTriadOpen] = useState(false);   // オープン・トライアド：どの段階でも、トライアドを開いた形（5度と6度）で   // 代理（3度上）：どの段階でも、コードの3度から積んだ和音（3・5・7・9）に置き換える
       const borrowRhythm = triadLevel === 3;
@@ -5932,6 +6090,10 @@
               }
 
               // Lv1（リズムを借りない）：トライアドの8分で埋めて、次のコードへのアプローチ・ノートで終わる
+              if (category === "CT" && !spanNow && !isMultiBar) {
+                const tc = makeChordToneCells(ctLevel, barSegs, chords[(globalMeasureIdx + 1) % chords.length], prevLastMidi, { start: ctStart, dir: ctDir, barIdx: globalMeasureIdx });
+                if (tc.length) pool = tc;
+              }
               if (category === "LV1" && triadLevel === 1 && !spanNow && !isMultiBar) {
                 const tc = makeTriadUpDownCells(barSegs, prevLastMidi, triadDir, triadSub, triadOpen, triadLim);
                 if (tc.length) pool = tc;
@@ -6464,7 +6626,7 @@
 
       useEffect(() => {
         generateEtude();
-      }, [category, allow16th, currentSong, chords, triadLevel, triadSub, triadOpen, useRests, lageDensity, msFocus, choruses, themeOn]);
+      }, [category, allow16th, currentSong, chords, triadLevel, triadSub, triadOpen, ctLevel, ctStart, ctDir, useRests, lageDensity, msFocus, choruses, themeOn]);
 
       // メロディの入っていない曲に切り替えたら、コードメロディのモードから外す
       useEffect(() => {
@@ -6987,6 +7149,30 @@
                 </label>
               )}
 
+              {category === "CT" && (
+                <div className="flex flex-wrap items-center gap-1 text-xs font-bold text-slate-700 bg-white px-2 py-1 rounded-xl border border-slate-200 shadow-sm">
+                  <span className="px-1">Chord Tone</span>
+                  {[[1, "Lv1 ナンバー", "1・3・5・7 のどこから始めても4音（8分）で上行／下行して2分で伸ばす"],
+                    [2, "Lv2 7th→3rd", "各コードで 3rd と 7th だけ（2分音符）。7th は次のコードの 3rd へ半音・全音でつながる"],
+                    [3, "Lv3 3157", "4分で 3→1→5→7。7th を次のコードの 3rd の近くに置いて、特に4度進行をなめらかに連結"],
+                    [4, "Lv4 自由に", "小節の頭は 3rd、終わりは 7th（→次の 3rd）を守り、間はコードトーンで自由に（リズムもいろいろ）"],
+                    [5, "Lv5 3579", "コードの 3・5・7・9（3度から積んだ代理：Fm7→A♭△7、B♭7→Dm7(♭5)、E♭△7→Gm7…）だけで8分のソロ"]].map(([v, lb, tt]) => (
+                    <button key={v} onClick={() => setCtLevel(v)} title={tt}
+                      className={"px-2 py-1 rounded-lg " + (ctLevel === v ? "bg-amber-500 text-white" : "bg-white text-slate-600 hover:bg-slate-50")}>{lb}</button>
+                  ))}
+                  {ctLevel === 1 && (<>
+                    <span className="mx-1 text-slate-300">|</span>
+                    <span className="text-slate-500">開始</span>
+                    {[[1, "1"], [3, "3"], [5, "5"], [7, "7"], ["rand", "ランダム"]].map(([v, lb]) => (
+                      <button key={v} onClick={() => setCtStart(v)} className={"px-2 py-1 rounded-lg " + (ctStart === v ? "bg-violet-500 text-white" : "bg-white text-slate-600 hover:bg-slate-50")}>{lb}</button>
+                    ))}
+                    <span className="mx-1 text-slate-300">|</span>
+                    {[["up", "上行"], ["down", "下行"], ["alt", "交互"]].map(([v, lb]) => (
+                      <button key={v} onClick={() => setCtDir(v)} className={"px-2 py-1 rounded-lg " + (ctDir === v ? "bg-sky-500 text-white" : "bg-white text-slate-600 hover:bg-slate-50")}>{lb}</button>
+                    ))}
+                  </>)}
+                </div>
+              )}
               {category === "LV1" && (
                 <div className="flex items-center gap-1 text-xs font-bold text-slate-700 bg-white px-2 py-1 rounded-xl border border-slate-200 shadow-sm">
                   <span className="px-1">トライアド</span>
